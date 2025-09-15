@@ -6,17 +6,18 @@ class BudgetController {
         $page = 'budget';
         $pageTitle = 'Budget';
         $pageSubtitle = 'Manage budget allocation and tracking';
+        $currentPage = 'budget'; // Add this variable for layout.php
         
         // Get budget data
         $budgetData = $this->getBudgetData();
         
         // Start output buffering
         ob_start();
-        include '../views/budget.php';
-        $content = ob_get_clean();
+        include __DIR__ . '/../views/budget.php';
+        $pageContent = ob_get_clean();
         
         // Include the layout
-        include 'views/layout.php';
+        include __DIR__ . '/../views/layout.php';
     }
     
     // Funding Sources CRUD Operations
@@ -24,14 +25,15 @@ class BudgetController {
         $page = 'budget';
         $pageTitle = 'Funding Sources';
         $pageSubtitle = 'Manage funding sources and allocations';
+        $currentPage = 'budget';
         
         $fundingSources = $this->getAllFundingSources();
         
         ob_start();
-        include 'views/funding_sources.php';
-        $content = ob_get_clean();
+        include __DIR__ . '/../views/funding_sources.php';
+        $pageContent = ob_get_clean();
         
-        include 'views/layout.php';
+        include __DIR__ . '/../views/layout.php';
     }
     
     public function addFundingSource() {
@@ -95,12 +97,13 @@ class BudgetController {
             $page = 'budget';
             $pageTitle = 'Edit Funding Source';
             $pageSubtitle = 'Update funding source details';
+            $currentPage = 'budget';
             
             ob_start();
-            include 'views/edit_funding_source.php';
-            $content = ob_get_clean();
+            include __DIR__ . '/../views/edit_funding_source.php';
+            $pageContent = ob_get_clean();
             
-            include 'views/layout.php';
+            include __DIR__ . '/../views/layout.php';
         }
     }
     
@@ -108,24 +111,153 @@ class BudgetController {
         $id = intval($_GET['id'] ?? 0);
         
         if ($id > 0) {
-            // Check if funding source has allocations
-            $allocations = fetchOne("SELECT COUNT(*) as count FROM budget_allocations WHERE funding_source_id = ?", [$id]);
-            
-            if ($allocations && $allocations['count'] > 0) {
-                $this->redirectWithError('funding-sources', 'Cannot delete funding source with existing allocations');
-                return;
-            }
-            
-            $result = executeQuery("DELETE FROM funding_sources WHERE id = ?", [$id]);
-            
-            if ($result) {
-                $this->redirectWithSuccess('funding-sources', 'Funding source deleted successfully');
-            } else {
-                $this->redirectWithError('funding-sources', 'Failed to delete funding source');
+            try {
+                // Check if funding source exists
+                $fundingSource = fetchOne("SELECT * FROM funding_sources WHERE id = ?", [$id]);
+                if (!$fundingSource) {
+                    $this->redirectWithError('funding-sources', 'Funding source not found');
+                    return;
+                }
+                
+                // Check for related assistance requests (through budgets table)
+                $assistanceRequests = fetchOne("
+                    SELECT COUNT(*) as count 
+                    FROM assistance_requests ar 
+                    JOIN budgets b ON ar.budget_id = b.budget_id 
+                    WHERE b.funding_source_id = ?
+                ", [$id]);
+                
+                if ($assistanceRequests && $assistanceRequests['count'] > 0) {
+                    // Get the count for user-friendly message
+                    $count = $assistanceRequests['count'];
+                    $this->redirectWithError('funding-sources', "Cannot delete funding source. It is currently being used by {$count} assistance request(s). Please reassign or delete those requests first.");
+                    return;
+                }
+                
+                // Check if funding source has budget allocations
+                $allocations = fetchOne("SELECT COUNT(*) as count FROM budgets WHERE funding_source_id = ?", [$id]);
+                
+                if ($allocations && $allocations['count'] > 0) {
+                    $count = $allocations['count'];
+                    $this->redirectWithError('funding-sources', "Cannot delete funding source. It has {$count} budget allocation(s). Please remove those allocations first.");
+                    return;
+                }
+                
+                // If we reach here, it's safe to delete
+                $result = executeQuery("DELETE FROM funding_sources WHERE id = ?", [$id]);
+                
+                if ($result) {
+                    $this->redirectWithSuccess('funding-sources', 'Funding source deleted successfully');
+                } else {
+                    $this->redirectWithError('funding-sources', 'Failed to delete funding source');
+                }
+                
+            } catch (Exception $e) {
+                // Log the error for debugging
+                error_log("Error deleting funding source: " . $e->getMessage());
+                $this->redirectWithError('funding-sources', 'An error occurred while deleting the funding source. Please try again.');
             }
         } else {
             $this->redirectWithError('funding-sources', 'Invalid funding source ID');
         }
+    }
+    
+    /**
+     * Delete funding source with cascade option
+     * This method allows deleting a funding source and reassigning related requests to another funding source
+     */
+    public function deleteFundingSourceWithCascade() {
+        $id = intval($_GET['id'] ?? 0);
+        $reassignToId = intval($_POST['reassign_to'] ?? 0);
+        
+        if ($id > 0) {
+            try {
+                // Check if funding source exists
+                $fundingSource = fetchOne("SELECT * FROM funding_sources WHERE id = ?", [$id]);
+                if (!$fundingSource) {
+                    $this->redirectWithError('funding-sources', 'Funding source not found');
+                    return;
+                }
+                
+                // If reassign_to is provided, reassign assistance requests
+                if ($reassignToId > 0) {
+                    // Verify the target funding source exists
+                    $targetSource = fetchOne("SELECT * FROM funding_sources WHERE id = ?", [$reassignToId]);
+                    if (!$targetSource) {
+                        $this->redirectWithError('funding-sources', 'Target funding source for reassignment not found');
+                        return;
+                    }
+                    
+                    // Reassign assistance requests
+                    $reassignResult = executeQuery(
+                        "UPDATE assistance_requests SET budget_id = ? WHERE budget_id = ?", 
+                        [$reassignToId, $id]
+                    );
+                    
+                    if (!$reassignResult) {
+                        $this->redirectWithError('funding-sources', 'Failed to reassign assistance requests');
+                        return;
+                    }
+                    
+                    // Get count of reassigned requests for success message
+                    $reassignedCount = fetchOne(
+                        "SELECT COUNT(*) as count FROM assistance_requests WHERE budget_id = ?", 
+                        [$reassignToId]
+                    );
+                }
+                
+                // Delete the funding source
+                $result = executeQuery("DELETE FROM funding_sources WHERE id = ?", [$id]);
+                
+                if ($result) {
+                    $message = 'Funding source deleted successfully';
+                    if ($reassignToId > 0 && isset($reassignedCount)) {
+                        $message .= ". {$reassignedCount['count']} assistance request(s) reassigned to {$targetSource['name']}.";
+                    }
+                    $this->redirectWithSuccess('funding-sources', $message);
+                } else {
+                    $this->redirectWithError('funding-sources', 'Failed to delete funding source');
+                }
+                
+            } catch (Exception $e) {
+                // Log the error for debugging
+                error_log("Error deleting funding source with cascade: " . $e->getMessage());
+                $this->redirectWithError('funding-sources', 'An error occurred while deleting the funding source. Please try again.');
+            }
+        } else {
+            $this->redirectWithError('funding-sources', 'Invalid funding source ID');
+        }
+    }
+    
+    /**
+     * Get funding source usage statistics
+     */
+    public function getFundingSourceUsage($id) {
+        $usage = [
+            'assistance_requests' => 0,
+            'budgets' => 0,
+            'total_amount' => 0
+        ];
+        
+        try {
+            // Count assistance requests
+            $requests = fetchOne("SELECT COUNT(*) as count, SUM(amount) as total FROM assistance_requests WHERE budget_id = ?", [$id]);
+            if ($requests) {
+                $usage['assistance_requests'] = $requests['count'];
+                $usage['total_amount'] = $requests['total'] ?? 0;
+            }
+            
+            // Count budget allocations
+            $allocations = fetchOne("SELECT COUNT(*) as count FROM budgets WHERE funding_source_id = ?", [$id]);
+            if ($allocations) {
+                $usage['budgets'] = $allocations['count'];
+            }
+            
+        } catch (Exception $e) {
+            error_log("Error getting funding source usage: " . $e->getMessage());
+        }
+        
+        return $usage;
     }
     
     private function getAllFundingSources() {
@@ -171,13 +303,13 @@ class BudgetController {
     
     private function redirectWithSuccess($page, $message) {
         $_SESSION['success_message'] = $message;
-        header("Location: ../views/budget.php?page=$page");
+        header("Location: budget.php?page=$page");
         exit;
     }
     
     private function redirectWithError($page, $message) {
         $_SESSION['error_message'] = $message;
-        header("Location: ../views/budget.php?page=$page");
+        header("Location: budget.php?page=$page");
         exit;
     }
 }

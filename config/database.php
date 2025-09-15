@@ -1,10 +1,5 @@
 <?php
-/**
- * Database Configuration
- * Financial Assistance Disbursement Tracker
- * The City Government of Valencia, Bukidnon
- */
-
+// Clean, efficient database configuration
 class Database {
     private $host = 'localhost';
     private $db_name = 'assistance_tracker';
@@ -13,38 +8,54 @@ class Database {
     private $conn;
     
     public function getConnection() {
-        $this->conn = null;
-        
-        try {
-            $this->conn = new PDO(
-                "mysql:host=" . $this->host . ";dbname=" . $this->db_name . ";charset=utf8mb4",
-                $this->username,
-                $this->password,
-                [
-                    PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-                    PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-                    PDO::ATTR_EMULATE_PREPARES => false
-                ]
-            );
-        } catch(PDOException $exception) {
-            error_log("Connection error: " . $exception->getMessage());
+        if ($this->conn === null) {
+            try {
+                $this->conn = new PDO(
+                    "mysql:host={$this->host};port=3306;dbname={$this->db_name};charset=utf8mb4",
+                    $this->username,
+                    $this->password,
+                    [
+                        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+                        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+                        PDO::ATTR_EMULATE_PREPARES => false
+                    ]
+                );
+            } catch(PDOException $e) {
+                // Try to create database if it doesn't exist
+                if (strpos($e->getMessage(), "Unknown database") !== false) {
+                    try {
+                        $tempConn = new PDO(
+                            "mysql:host={$this->host};port=3306;charset=utf8mb4",
+                            $this->username,
+                            $this->password,
+                            [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]
+                        );
+                        $tempConn->exec("CREATE DATABASE IF NOT EXISTS {$this->db_name} CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
+                        
+                        // Connect again
+                        $this->conn = new PDO(
+                            "mysql:host={$this->host};port=3306;dbname={$this->db_name};charset=utf8mb4",
+                            $this->username,
+                            $this->password,
+                            [
+                                PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+                                PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+                                PDO::ATTR_EMULATE_PREPARES => false
+                            ]
+                        );
+                    } catch(PDOException $createException) {
+                        throw new Exception("Database connection failed: " . $createException->getMessage());
+                    }
+                } else {
+                    throw new Exception("Database connection failed: " . $e->getMessage());
+                }
+            }
         }
-        
         return $this->conn;
-    }
-    
-    public function closeConnection() {
-        $this->conn = null;
     }
 }
 
-// Database configuration constants
-define('DB_HOST', 'localhost');
-define('DB_NAME', 'assistance_tracker');
-define('DB_USER', 'root');
-define('DB_PASS', '');
-
-// Create global database instance
+// Global database instance
 function getDB() {
     static $db = null;
     if ($db === null) {
@@ -53,95 +64,38 @@ function getDB() {
     return $db->getConnection();
 }
 
-// Helper function to execute queries safely
+// Essential helper functions
 function executeQuery($sql, $params = []) {
-    try {
-        $db = getDB();
-        $stmt = $db->prepare($sql);
-        $stmt->execute($params);
-        return $stmt;
-    } catch (PDOException $e) {
-        error_log("Database Error: " . $e->getMessage());
-        return false;
-    }
+    $db = getDB();
+    $stmt = $db->prepare($sql);
+    $stmt->execute($params);
+    return $stmt;
 }
 
-// Helper function to fetch single row
 function fetchOne($sql, $params = []) {
     $stmt = executeQuery($sql, $params);
-    if ($stmt) {
-        return $stmt->fetch();
-    }
-    return false;
+    return $stmt->fetch() ?: false;
 }
 
-// Helper function to fetch all rows
 function fetchAll($sql, $params = []) {
     $stmt = executeQuery($sql, $params);
-    if ($stmt) {
-        return $stmt->fetchAll();
-    }
-    return [];
+    return $stmt->fetchAll() ?: [];
 }
 
-// Helper function to get last insert ID
 function getLastInsertId() {
-    try {
-        $db = getDB();
-        return $db->lastInsertId();
-    } catch (PDOException $e) {
-        error_log("Error getting last insert ID: " . $e->getMessage());
-        return false;
-    }
+    return getDB()->lastInsertId();
 }
 
-// Helper function to begin transaction
+// Transaction helper functions
 function beginTransaction() {
-    try {
-        $db = getDB();
-        if ($db) {
-            // Disable autocommit and begin transaction
-            $db->setAttribute(PDO::ATTR_AUTOCOMMIT, false);
-            return $db->beginTransaction();
-        }
-        return false;
-    } catch (PDOException $e) {
-        error_log("Error beginning transaction: " . $e->getMessage());
-        return false;
-    }
+    return getDB()->beginTransaction();
 }
 
-// Helper function to commit transaction
 function commitTransaction() {
-    try {
-        $db = getDB();
-        if ($db && $db->inTransaction()) {
-            $result = $db->commit();
-            // Re-enable autocommit
-            $db->setAttribute(PDO::ATTR_AUTOCOMMIT, true);
-            return $result;
-        }
-        return false;
-    } catch (PDOException $e) {
-        error_log("Error committing transaction: " . $e->getMessage());
-        return false;
-    }
+    return getDB()->commit();
 }
 
-// Helper function to rollback transaction
 function rollbackTransaction() {
-    try {
-        $db = getDB();
-        if ($db && $db->inTransaction()) {
-            $result = $db->rollback();
-            // Re-enable autocommit
-            $db->setAttribute(PDO::ATTR_AUTOCOMMIT, true);
-            return $result;
-        }
-        return false;
-    } catch (PDOException $e) {
-        error_log("Error rolling back transaction: " . $e->getMessage());
-        return false;
-    }
+    return getDB()->rollBack();
 }
 ?>

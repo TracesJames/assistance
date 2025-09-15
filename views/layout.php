@@ -1,3 +1,12 @@
+<?php
+// Set timezone to Philippine Standard Time
+date_default_timezone_set('Asia/Manila');
+
+// Set default current page if not defined
+if (!isset($currentPage)) {
+    $currentPage = 'dashboard';
+}
+?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -28,6 +37,10 @@
     .modal-close:hover{background:#f3f4f6;color:#6b7280}
     .fade-in{animation:fadeIn 0.3s ease-in}
     @keyframes fadeIn{from{opacity:0;transform:translateY(-20px)}to{opacity:1;transform:translateY(0)}}
+    @keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.05)}}
+    @keyframes flash{0%,50%,100%{opacity:1}25%,75%{opacity:0.3}}
+    @keyframes slideInRight{from{transform:translateX(100%);opacity:0}to{transform:translateX(0);opacity:1}}
+    @keyframes bounce{0%,20%,53%,80%,100%{transform:translate3d(0,0,0)}40%,43%{transform:translate3d(0,-8px,0)}70%{transform:translate3d(0,-4px,0)}90%{transform:translate3d(0,-2px,0)}}
   </style>
 </head>
 <body class="bg-slate-50">
@@ -63,7 +76,7 @@
         </a>
         
         <a href="daily-ceiling.php" class="sidebar-link <?= $currentPage === 'daily-ceiling' ? 'active' : '' ?>">
-          <i class="fas fa-chart-pie"></i><span>Daily Ceiling</span>
+          <i class="fas fa-chart-line"></i><span>Daily Ceiling</span>
         </a>
         
         <a href="budget.php" class="sidebar-link <?= $currentPage === 'budget' ? 'active' : '' ?>">
@@ -80,8 +93,27 @@
       </nav>
 
       <div class="mt-6 p-3 rounded-xl bg-white/5">
-        <p class="text-xs text-slate-300">Today's Date</p>
-        <p id="today" class="font-semibold"><?= date('l, F j, Y') ?></p>
+        <div class="flex items-center justify-between mb-2">
+          <p class="text-xs text-slate-300">Philippine Standard Time</p>
+          <div class="flex items-center gap-1">
+            <div id="time-sync-indicator" class="w-2 h-2 rounded-full bg-green-500 animate-pulse cursor-pointer" title="Click to sync time"></div>
+            <span class="text-xs text-slate-400">Live</span>
+          </div>
+        </div>
+        <p id="today" class="font-semibold text-sm"><?= date('l, F j, Y') ?></p>
+        <p id="current-time" class="text-xs text-slate-400 mt-1"><?= date('g:i:s A') ?></p>
+        <p id="timezone-info" class="text-xs text-slate-500 mt-1">UTC+8 (Asia/Manila)</p>
+        
+        <!-- Auto-refresh status indicator -->
+        <div id="auto-refresh-status" class="mt-3 pt-3 border-t border-white/10">
+          <div class="flex items-center justify-between">
+            <span class="text-xs text-slate-300">Auto-refresh</span>
+            <div class="flex items-center">
+              <div id="auto-refresh-indicator" class="w-2 h-2 rounded-full bg-green-500 mr-2"></div>
+              <span id="auto-refresh-interval" class="text-xs text-slate-400">10s</span>
+            </div>
+          </div>
+        </div>
       </div>
 
       <div class="mt-auto pt-6 text-xs text-slate-400">
@@ -102,6 +134,11 @@
             <p class="muted"><?= $pageDescription ?? 'Overview of assistance tracking and fund management.' ?></p>
           </div>
           <div class="flex items-center gap-3">
+            <!-- Auto-refresh indicator -->
+            <div id="auto-refresh-indicator" class="flex items-center text-xs text-green-600 bg-green-50 px-2 py-1 rounded-full">
+              <div class="w-2 h-2 rounded-full bg-green-500 mr-2 animate-pulse"></div>
+              <span id="auto-refresh-interval">3s</span>
+            </div>
             <?php if (isset($headerActions)): ?>
               <?= $headerActions ?>
             <?php else: ?>
@@ -167,13 +204,39 @@
       }, 4000);
     }
 
+    // Real-time clock for Philippine Standard Time (GMT+8)
+    function updatePhilippineTime() {
+      const now = new Date();
+      // Convert to Philippine time (UTC+8)
+      const philippineTime = new Date(now.getTime() + (8 * 60 * 60 * 1000));
+      
+      const todayElement = document.getElementById('today');
+      const timeElement = document.getElementById('current-time');
+      
+      if (todayElement) {
+        todayElement.textContent = philippineTime.toLocaleDateString('en-PH', {
+          weekday: 'long',
+          year: 'numeric',
+          month: 'long',
+          day: 'numeric'
+        });
+      }
+      
+      if (timeElement) {
+        timeElement.textContent = philippineTime.toLocaleTimeString('en-PH', {
+          hour: 'numeric',
+          minute: '2-digit',
+          second: '2-digit',
+          hour12: true
+        });
+      }
+    }
+
     // Common event listeners
     document.addEventListener('DOMContentLoaded', function() {
-      // Set today's date
-      const todayElement = document.getElementById('today');
-      if (todayElement) {
-        todayElement.textContent = todayFmt();
-      }
+      // Initialize and start real-time clock
+      updatePhilippineTime();
+      setInterval(updatePhilippineTime, 1000); // Update every second
       
       // Refresh data functionality
       const refreshBtn = document.getElementById('refresh-data');
@@ -199,6 +262,196 @@
           }
         });
       }
+
+      // =====================================================
+      // REAL-TIME TIME SYNCHRONIZATION
+      // =====================================================
+      
+      // Philippine Standard Time (UTC+8) configuration
+      const PHILIPPINE_TIMEZONE = 'Asia/Manila';
+      const UTC_OFFSET = 8; // UTC+8
+      
+      // Function to get current Philippine time
+      function getPhilippineTime() {
+        const now = new Date();
+        
+        // Use Intl.DateTimeFormat to get Philippine time directly
+        const options = {
+          timeZone: 'Asia/Manila',
+          weekday: 'long',
+          year: 'numeric',
+          month: 'long',
+          day: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+          hour12: true
+        };
+        
+        // Get formatted date and time
+        const dateFormatter = new Intl.DateTimeFormat('en-US', {
+          timeZone: 'Asia/Manila',
+          weekday: 'long',
+          year: 'numeric',
+          month: 'long',
+          day: 'numeric'
+        });
+        
+        const timeFormatter = new Intl.DateTimeFormat('en-US', {
+          timeZone: 'Asia/Manila',
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+          hour12: true
+        });
+        
+        const dateStr = dateFormatter.format(now);
+        const timeStr = timeFormatter.format(now);
+        
+        return {
+          date: dateStr,
+          time: timeStr,
+          timestamp: now.getTime()
+        };
+      }
+      
+      // Function to update time display
+      function updateTimeDisplay() {
+        try {
+          const philippineTime = getPhilippineTime();
+          
+          // Update date and time elements
+          const todayElement = document.getElementById('today');
+          const currentTimeElement = document.getElementById('current-time');
+          const timeSyncIndicator = document.getElementById('time-sync-indicator');
+          
+          if (todayElement) {
+            todayElement.textContent = philippineTime.date;
+          }
+          
+          if (currentTimeElement) {
+            currentTimeElement.textContent = philippineTime.time;
+          }
+          
+          // Update sync indicator
+          if (timeSyncIndicator) {
+            timeSyncIndicator.className = 'w-2 h-2 rounded-full bg-green-500 animate-pulse';
+            timeSyncIndicator.title = `Time Synced - ${philippineTime.time}`;
+          }
+          
+          // Update last updated time in reports if present
+          const lastUpdatedElement = document.getElementById('last-updated');
+          if (lastUpdatedElement) {
+            lastUpdatedElement.textContent = `Updated: ${philippineTime.date} ${philippineTime.time}`;
+          }
+          
+        } catch (error) {
+          console.error('Error updating time display:', error);
+          
+          // Fallback to server time if client-side time fails
+          const timeSyncIndicator = document.getElementById('time-sync-indicator');
+          if (timeSyncIndicator) {
+            timeSyncIndicator.className = 'w-2 h-2 rounded-full bg-yellow-500';
+            timeSyncIndicator.title = 'Using server time';
+          }
+        }
+      }
+      
+      // Function to sync with server time
+      async function syncWithServerTime() {
+        try {
+          const response = await fetch('api/assistance_api.php?action=server_time');
+          if (response.ok) {
+            const data = await response.json();
+            if (data.success) {
+              const serverTime = new Date(data.data.server_time);
+              const clientTime = new Date();
+              const timeDiff = serverTime.getTime() - clientTime.getTime();
+              
+              // Store time difference for future calculations
+              window.timeOffset = timeDiff;
+              
+              console.log('Time synced with server. Offset:', timeDiff, 'ms');
+              console.log('Server time:', data.data.server_time);
+              console.log('Client time:', clientTime.toISOString());
+              console.log('Formatted server time:', data.data.formatted_time);
+            }
+          }
+        } catch (error) {
+          console.log('Server time sync failed, using client time:', error);
+        }
+      }
+      
+      // Debug function to check time accuracy
+      function debugTimeSync() {
+        const now = new Date();
+        const philippineTime = getPhilippineTime();
+        
+        console.log('=== Time Debug Info ===');
+        console.log('Client time (UTC):', now.toISOString());
+        console.log('Client time (local):', now.toString());
+        console.log('Philippine time (calculated):', philippineTime.time);
+        console.log('Philippine date (calculated):', philippineTime.date);
+        console.log('Timezone offset:', now.getTimezoneOffset());
+        console.log('Browser timezone:', Intl.DateTimeFormat().resolvedOptions().timeZone);
+        console.log('========================');
+        
+        // Show debug info in a toast
+        showToast('info', 'Time Debug', `Client: ${now.toLocaleString()}<br>Philippine: ${philippineTime.time}`);
+      }
+      
+      // Function to get synchronized time
+      function getSynchronizedTime() {
+        const now = new Date();
+        if (window.timeOffset) {
+          now.setTime(now.getTime() + window.timeOffset);
+        }
+        return now;
+      }
+      
+      // Initialize time synchronization
+      function initializeTimeSync() {
+        // Initial sync with server
+        syncWithServerTime();
+        
+        // Update time display immediately
+        updateTimeDisplay();
+        
+        // Update time every second
+        setInterval(updateTimeDisplay, 1000);
+        
+        // Re-sync with server every 5 minutes
+        setInterval(syncWithServerTime, 5 * 60 * 1000);
+        
+        // Update time sync indicator
+        const timeSyncIndicator = document.getElementById('time-sync-indicator');
+        if (timeSyncIndicator) {
+          timeSyncIndicator.addEventListener('click', () => {
+            syncWithServerTime();
+            debugTimeSync();
+            showToast('info', 'Time Sync', 'Synchronizing with server time...');
+          });
+        }
+      }
+      
+      // Start time synchronization when page loads
+      document.addEventListener('DOMContentLoaded', initializeTimeSync);
+      
+      // Also start immediately if DOM is already loaded
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initializeTimeSync);
+      } else {
+        initializeTimeSync();
+      }
+      
+      // Add keyboard shortcut for time debugging (Ctrl+Shift+T)
+      document.addEventListener('keydown', (e) => {
+        if (e.ctrlKey && e.shiftKey && e.key === 'T') {
+          e.preventDefault();
+          debugTimeSync();
+          syncWithServerTime();
+        }
+      });
     });
   </script>
 </body>

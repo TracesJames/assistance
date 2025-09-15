@@ -6,17 +6,21 @@ class DashboardController {
         $page = 'dashboard';
         $pageTitle = 'Dashboard';
         $pageSubtitle = 'Overview of assistance tracking and fund management';
+        $currentPage = 'dashboard'; // Add this variable for layout.php
         
-        // Get dashboard data
-        $dashboardData = $this->getDashboardData();
+        // Include dashboard functions
+        require_once __DIR__ . '/../dashboard_functions.php';
+        
+        // Get dashboard data using the comprehensive function
+        $dashboardData = getDashboardData();
         
         // Start output buffering
         ob_start();
-        include 'views/dashboard.php';
-        $content = ob_get_clean();
+        include __DIR__ . '/../views/dashboard.php';
+        $pageContent = ob_get_clean();
         
         // Include the layout
-        include 'views/layout.php';
+        include __DIR__ . '/../views/layout.php';
     }
     
     private function getDashboardData() {
@@ -85,7 +89,7 @@ class DashboardController {
         $recommendedCeiling = $totalBudget * 0.02;
         
         // Get today's spending
-        $spendingSql = "SELECT COALESCE(SUM(ar.approved_amount), 0) as total_spent
+        $spendingSql = "SELECT COALESCE(SUM(ar.amount), 0) as total_spent
                         FROM assistance_requests ar 
                         WHERE ar.status = 'approved' 
                         AND DATE(ar.created_at) = CURDATE()";

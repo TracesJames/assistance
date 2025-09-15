@@ -15,50 +15,62 @@ $dailyCeilingData = [
     ]
 ];
 
-// Get current ceiling
-$ceilingSql = "SELECT ceiling_amount FROM daily_ceiling_settings WHERE is_active = TRUE LIMIT 1";
-$ceiling = fetchOne($ceilingSql);
-$dailyCeilingData['current_ceiling'] = $ceiling ? $ceiling['ceiling_amount'] : 0;
+try {
+    // Get current ceiling
+    $ceilingSql = "SELECT ceiling_amount FROM daily_ceiling_settings WHERE is_active = TRUE LIMIT 1";
+    $ceiling = fetchOne($ceilingSql);
+    $dailyCeilingData['current_ceiling'] = $ceiling ? $ceiling['ceiling_amount'] : 0;
 
-// Get total budget from funding sources
-$budgetSql = "SELECT SUM(budget) as total FROM funding_sources WHERE status = 'Active'";
-$budget = fetchOne($budgetSql);
-$dailyCeilingData['remaining_budget'] = $budget ? $budget['total'] : 0;
+    // Get total budget from funding sources
+    $budgetSql = "SELECT SUM(budget) as total FROM funding_sources WHERE status = 'Active'";
+    $budget = fetchOne($budgetSql);
+    $dailyCeilingData['remaining_budget'] = $budget ? $budget['total'] : 0;
 
-// Calculate recommended daily ceiling (2% of total budget)
-$recommendedCeiling = $dailyCeilingData['remaining_budget'] * 0.02;
+    // Check if budget is set - if not, show budget requirement prompt
+    $hasBudget = $dailyCeilingData['remaining_budget'] > 0;
 
-// Auto-update daily ceiling only if it's not set (first time setup)
-if ($dailyCeilingData['current_ceiling'] == 0) {
-    // Update the daily ceiling automatically only if no ceiling is set
-    $updateSql = "UPDATE daily_ceiling_settings SET ceiling_amount = ? WHERE is_active = TRUE";
-    if (executeQuery($updateSql, [$recommendedCeiling])) {
-        $dailyCeilingData['current_ceiling'] = $recommendedCeiling;
+    // Calculate recommended daily ceiling (2% of total budget)
+    $recommendedCeiling = $dailyCeilingData['remaining_budget'] * 0.02;
+
+    // Auto-update daily ceiling only if it's not set (first time setup)
+    if ($dailyCeilingData['current_ceiling'] == 0 && $hasBudget) {
+        // Update the daily ceiling automatically only if no ceiling is set
+        $updateSql = "UPDATE daily_ceiling_settings SET ceiling_amount = ? WHERE is_active = TRUE";
+        if (executeQuery($updateSql, [$recommendedCeiling])) {
+            $dailyCeilingData['current_ceiling'] = $recommendedCeiling;
+        }
     }
-}
 
-// Get today's spending
-$spendingSql = "SELECT 
-    ac.name as category_name,
-    COALESCE(SUM(ar.approved_amount), 0) as total_spent
-FROM assistance_categories ac
-LEFT JOIN assistance_requests ar ON ac.id = ar.category_id 
-    AND ar.status = 'approved' 
-    AND DATE(ar.approval_date) = CURDATE()
-GROUP BY ac.id, ac.name";
+    // Get today's spending
+    $spendingSql = "SELECT 
+        ac.name as category_name,
+        COALESCE(SUM(ar.amount), 0) as total_spent
+    FROM assistance_categories ac
+    LEFT JOIN assistance_requests ar ON ac.id = ar.assistance_type_id 
+        AND ar.status = 'approved' 
+        AND DATE(ar.date_approved) = CURDATE()
+    GROUP BY ac.id, ac.name";
 
-$spending = fetchAll($spendingSql);
-foreach ($spending as $item) {
-    $category = strtolower($item['category_name']);
-    if (isset($dailyCeilingData['daily_spending'][$category])) {
-        $dailyCeilingData['daily_spending'][$category] = $item['total_spent'];
+    $spending = fetchAll($spendingSql);
+    foreach ($spending as $item) {
+        $category = strtolower($item['category_name']);
+        if (isset($dailyCeilingData['daily_spending'][$category])) {
+            $dailyCeilingData['daily_spending'][$category] = $item['total_spent'];
+        }
     }
-}
 
-// Calculate utilization
-$totalSpent = array_sum($dailyCeilingData['daily_spending']);
-$dailyCeilingData['utilization_percentage'] = $dailyCeilingData['current_ceiling'] > 0 ? 
-    round(($totalSpent / $dailyCeilingData['current_ceiling']) * 100, 1) : 0;
+    // Calculate utilization
+    $totalSpent = array_sum($dailyCeilingData['daily_spending']);
+    $dailyCeilingData['utilization_percentage'] = $dailyCeilingData['current_ceiling'] > 0 ? 
+        round(($totalSpent / $dailyCeilingData['current_ceiling']) * 100, 1) : 0;
+
+} catch (Exception $e) {
+    error_log("Daily ceiling data error: " . $e->getMessage());
+    // Provide default data on error
+    $hasBudget = false;
+    $recommendedCeiling = 0;
+    $totalSpent = 0;
+}
 
 $currentPage = 'daily-ceiling';
 $pageTitle = 'Daily Ceiling Management';
@@ -80,11 +92,15 @@ $pageContent = '
   .card { background: #fff; border-radius: 16px; box-shadow: 0 4px 20px rgba(0,0,0,0.08); border: 1px solid rgba(255,255,255,0.2); }
   .stat-card { background: linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%); border: 1px solid rgba(148, 163, 184, 0.1); }
   .stat-card:hover { background: linear-gradient(135deg, #f1f5f9 0%, #cbd5e1 100%); transform: translateY(-2px); }
-  .backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.8); display: none; align-items: center; justify-content: center; z-index: 50; backdrop-filter: blur(8px); }
+  .backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.8); display: none; align-items: center; justify-content: center; z-index: 9999; backdrop-filter: blur(8px); }
   .backdrop.show { display: flex !important; animation: fadeIn 0.3s ease-out; }
   .modal-content { background: #fff; border-radius: 24px; box-shadow: 0 25px 50px rgba(0,0,0,0.25); max-width: 90vw; width: 600px; transform: scale(0.9); transition: transform 0.3s ease; }
   .backdrop.show .modal-content { transform: scale(1); }
   @keyframes fadeIn { from { opacity: 0; transform: scale(0.9); } to { opacity: 1; transform: scale(1); } }
+  
+  /* Ensure modal is above everything */
+  #ceiling-modal { z-index: 9999 !important; }
+  #ceiling-modal .modal-content { z-index: 10000 !important; }
 </style>
 
 <div class="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-50 p-6">
@@ -101,6 +117,37 @@ $pageContent = '
       </div>
     </div>
     
+    ' . (!$hasBudget ? '
+    <!-- Budget Requirement Prompt -->
+    <div class="max-w-4xl mx-auto mb-8">
+      <div class="card p-8 text-center border-2 border-amber-200 bg-gradient-to-br from-amber-50 to-orange-50">
+        <div class="w-20 h-20 rounded-full bg-amber-100 grid place-items-center mx-auto mb-6">
+          <i class="fas fa-exclamation-triangle text-3xl text-amber-600"></i>
+        </div>
+        <h2 class="text-2xl font-bold text-amber-800 mb-4">Budget Required</h2>
+        <p class="text-lg text-amber-700 mb-6 max-w-2xl mx-auto">
+          You need to set up your budget first before you can manage daily ceilings. 
+          Daily ceilings are calculated as a percentage of your total available budget.
+        </p>
+        <div class="flex flex-col sm:flex-row items-center justify-center gap-4">
+          <a href="budget.php" class="px-8 py-4 rounded-xl bg-gradient-to-r from-amber-600 to-orange-600 text-white hover:from-amber-700 hover:to-orange-700 transition-all duration-300 transform hover:scale-105 shadow-lg hover:shadow-xl font-semibold">
+            <i class="fas fa-wallet mr-2"></i>Set Up Budget
+          </a>
+          <button onclick="location.reload()" class="px-6 py-4 rounded-xl border-2 border-amber-300 hover:border-amber-400 hover:bg-amber-50 text-amber-700 hover:text-amber-800 transition-all duration-300 font-semibold">
+            <i class="fas fa-sync-alt mr-2"></i>Refresh
+          </button>
+        </div>
+        <div class="mt-6 p-4 bg-white/50 rounded-xl border border-amber-200">
+          <p class="text-sm text-amber-600">
+            <i class="fas fa-info-circle mr-2"></i>
+            <strong>Tip:</strong> Once you add funding sources in the Budget section, you can return here to set your daily spending limits.
+          </p>
+        </div>
+      </div>
+    </div>
+    ' : '') . '
+    
+    ' . ($hasBudget ? '
     <!-- Key Metrics Dashboard -->
     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
       <div class="stat-card p-6 rounded-2xl text-center">
@@ -300,7 +347,9 @@ $pageContent = '
     </div>
   </div>
 </div>
+    ' : '') . '
 
+' . ($hasBudget ? '
 <!-- Set Ceiling Modal -->
 <div id="ceiling-modal" class="backdrop">
   <div class="modal-content w-[600px] max-w-[92vw] bg-white">
@@ -379,10 +428,19 @@ document.addEventListener("DOMContentLoaded", function() {
   const closeModalBtn = document.getElementById("close-modal");
   const cancelModalBtn = document.getElementById("cancel-modal");
   
+  // Debug: Log all elements
+  console.log("Set Ceiling Button:", setCeilingBtn);
+  console.log("Ceiling Modal:", ceilingModal);
+  console.log("Save Ceiling Button:", saveCeilingBtn);
+  console.log("Ceiling Input:", ceilingInput);
+  
   // Open modal
   if (setCeilingBtn) {
     setCeilingBtn.addEventListener("click", () => {
+      console.log("Set Ceiling button clicked");
+      console.log("Modal element:", ceilingModal);
       ceilingModal.classList.add("show");
+      console.log("Modal classes after adding show:", ceilingModal.className);
       if (ceilingInput) {
         setTimeout(() => {
           ceilingInput.focus();
@@ -390,6 +448,8 @@ document.addEventListener("DOMContentLoaded", function() {
         }, 100);
       }
     });
+  } else {
+    console.error("Set Ceiling button not found!");
   }
   
   // Close modal
@@ -753,7 +813,8 @@ document.addEventListener("DOMContentLoaded", function() {
   });
   
 });
-</script>';
+</script>
+' : '');
 
-require_once 'layout.php';
+require_once 'views/layout.php';
 ?>

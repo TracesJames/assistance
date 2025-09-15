@@ -54,29 +54,62 @@ CREATE TABLE IF NOT EXISTS daily_ceiling_settings (
 );
 
 -- =====================================================
--- ASSISTANCE REQUESTS TABLE
+-- BUDGETS TABLE (Entity #2 - Budget allocations)
+-- =====================================================
+CREATE TABLE IF NOT EXISTS budgets (
+    budget_id INT AUTO_INCREMENT PRIMARY KEY,
+    funding_source_id INT NOT NULL,
+    total_amount DECIMAL(15,2) NOT NULL,
+    used_amount DECIMAL(15,2) DEFAULT 0.00,
+    remaining_amount DECIMAL(15,2) GENERATED ALWAYS AS (total_amount - used_amount) STORED,
+    date_set DATE NOT NULL DEFAULT (CURDATE()),
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    
+    FOREIGN KEY (funding_source_id) REFERENCES funding_sources(id) ON DELETE CASCADE,
+    UNIQUE KEY unique_funding_source_date (funding_source_id, date_set)
+);
+
+-- =====================================================
+-- DAILY CEILING TABLE (Entity #3 - Per budget daily limits)
+-- =====================================================
+CREATE TABLE IF NOT EXISTS daily_ceilings (
+    ceiling_id INT AUTO_INCREMENT PRIMARY KEY,
+    budget_id INT NOT NULL,
+    amount_limit DECIMAL(15,2) NOT NULL,
+    date_set DATE NOT NULL DEFAULT (CURDATE()),
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    
+    FOREIGN KEY (budget_id) REFERENCES budgets(budget_id) ON DELETE CASCADE,
+    UNIQUE KEY unique_budget_date (budget_id, date_set)
+);
+
+-- =====================================================
+-- ASSISTANCE REQUESTS TABLE (Entity #5 - Requests/Disbursements)
 -- =====================================================
 CREATE TABLE IF NOT EXISTS assistance_requests (
-    id INT AUTO_INCREMENT PRIMARY KEY,
+    request_id INT AUTO_INCREMENT PRIMARY KEY,
     request_number VARCHAR(50) UNIQUE NOT NULL,
     beneficiary_name VARCHAR(255) NOT NULL,
     beneficiary_contact VARCHAR(100),
     beneficiary_address TEXT,
-    category_id INT NOT NULL,
-    fund_source_id INT NOT NULL,
-    requested_amount DECIMAL(15,2) NOT NULL,
-    approved_amount DECIMAL(15,2) DEFAULT 0.00,
-    status ENUM('pending', 'approved', 'rejected', 'disbursed') DEFAULT 'pending',
-    request_date DATE NOT NULL,
-    approval_date DATE,
-    disbursement_date DATE,
+    assistance_type_id INT NOT NULL,
+    budget_id INT NOT NULL,
+    ceiling_id INT NOT NULL,
+    amount DECIMAL(15,2) NOT NULL,
+    status ENUM('Pending', 'Approved', 'Processed') DEFAULT 'Pending',
+    date_requested DATE NOT NULL DEFAULT (CURDATE()),
+    date_approved DATE,
+    date_processed DATE,
     approved_by VARCHAR(100),
     notes TEXT,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     
-    FOREIGN KEY (category_id) REFERENCES assistance_categories(id),
-    FOREIGN KEY (fund_source_id) REFERENCES funding_sources(id)
+    FOREIGN KEY (assistance_type_id) REFERENCES assistance_categories(id),
+    FOREIGN KEY (budget_id) REFERENCES budgets(budget_id),
+    FOREIGN KEY (ceiling_id) REFERENCES daily_ceilings(ceiling_id)
 );
 
 -- =====================================================
@@ -94,7 +127,7 @@ CREATE TABLE IF NOT EXISTS disbursements (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     
-    FOREIGN KEY (request_id) REFERENCES assistance_requests(id)
+    FOREIGN KEY (request_id) REFERENCES assistance_requests(request_id)
 );
 
 -- =====================================================
@@ -174,6 +207,7 @@ CREATE TABLE IF NOT EXISTS audit_log (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
+
 -- =====================================================
 -- INSERT DEFAULT DATA
 -- =====================================================
@@ -195,6 +229,16 @@ INSERT INTO assistance_categories (name, description, max_amount, icon, color_cl
 INSERT INTO daily_ceiling_settings (ceiling_amount, reset_frequency) VALUES
 (50000.00, 'daily');
 
+-- Insert default budgets for funding sources
+INSERT INTO budgets (funding_source_id, total_amount, date_set) 
+SELECT id, budget, CURDATE() FROM funding_sources WHERE status = 'Active';
+
+-- Insert default daily ceilings for budgets
+INSERT INTO daily_ceilings (budget_id, amount_limit, date_set)
+SELECT b.budget_id, 50000.00, CURDATE() 
+FROM budgets b 
+WHERE b.date_set = CURDATE();
+
 -- Insert default system settings
 INSERT INTO system_settings (setting_key, setting_value, description) VALUES
 ('organization_name', 'The City Government of Valencia, Bukidnon', 'Name of the organization'),
@@ -211,10 +255,10 @@ INSERT INTO system_settings (setting_key, setting_value, description) VALUES
 -- =====================================================
 
 -- Indexes for assistance_requests
-CREATE INDEX idx_requests_date ON assistance_requests(request_date);
+CREATE INDEX idx_requests_date ON assistance_requests(date_requested);
 CREATE INDEX idx_requests_status ON assistance_requests(status);
-CREATE INDEX idx_requests_category ON assistance_requests(category_id);
-CREATE INDEX idx_requests_fund ON assistance_requests(fund_source_id);
+CREATE INDEX idx_requests_category ON assistance_requests(assistance_type_id);
+CREATE INDEX idx_requests_fund ON assistance_requests(budget_id);
 
 -- Indexes for disbursements
 CREATE INDEX idx_disbursements_date ON disbursements(disbursement_date);
@@ -246,38 +290,38 @@ SELECT
     fs.id,
     fs.name,
     fs.budget,
-    fs.used_amount,
-    (fs.budget - fs.used_amount) as remaining_budget,
+    fs.allocated as used_amount,
+    (fs.budget - fs.allocated) as remaining_budget,
     CASE 
-        WHEN fs.budget > 0 THEN ROUND((fs.used_amount / fs.budget) * 100, 2)
+        WHEN fs.budget > 0 THEN ROUND((fs.allocated / fs.budget) * 100, 2)
         ELSE 0 
     END as utilization_rate
 FROM funding_sources fs
-WHERE fs.is_active = TRUE;
+WHERE fs.status = 'Active';
 
 -- View for today's summary
 CREATE VIEW v_today_summary AS
 SELECT 
     CURDATE() as summary_date,
-    COALESCE(SUM(ar.approved_amount), 0) as total_approved,
+    COALESCE(SUM(ar.amount), 0) as total_approved,
     COALESCE(COUNT(ar.id), 0) as total_requests,
     COALESCE(SUM(CASE WHEN ar.status = 'approved' THEN 1 ELSE 0 END), 0) as approved_requests,
     COALESCE(SUM(CASE WHEN ar.status = 'disbursed' THEN 1 ELSE 0 END), 0) as disbursed_requests
 FROM assistance_requests ar
-WHERE ar.request_date = CURDATE();
+WHERE ar.date_requested = CURDATE();
 
 -- View for category totals today
 CREATE VIEW v_category_totals_today AS
 SELECT 
     ac.name as category_name,
     ac.max_amount,
-    COALESCE(SUM(ar.approved_amount), 0) as total_approved,
+    COALESCE(SUM(ar.amount), 0) as total_approved,
     COALESCE(COUNT(ar.id), 0) as request_count,
     ac.color_class,
     ac.icon
 FROM assistance_categories ac
-LEFT JOIN assistance_requests ar ON ac.id = ar.category_id 
-    AND ar.request_date = CURDATE() 
+LEFT JOIN assistance_requests ar ON ac.id = ar.assistance_type_id 
+    AND ar.date_requested = CURDATE() 
     AND ar.status IN ('approved', 'disbursed')
 WHERE ac.is_active = TRUE
 GROUP BY ac.id, ac.name, ac.max_amount, ac.color_class, ac.icon;
@@ -295,7 +339,7 @@ BEGIN
     DECLARE category_id INT;
     DECLARE fund_id INT;
     DECLARE category_cursor CURSOR FOR SELECT id FROM assistance_categories WHERE is_active = TRUE;
-    DECLARE fund_cursor CURSOR FOR SELECT id FROM funding_sources WHERE is_active = TRUE;
+    DECLARE fund_cursor CURSOR FOR SELECT id FROM funding_sources WHERE status = 'Active';
     DECLARE CONTINUE HANDLER FOR NOT FOUND SET done = TRUE;
     
     -- Reset daily ceiling if it's a new day
@@ -357,37 +401,39 @@ CREATE PROCEDURE ApproveAssistanceRequest(
     IN p_approved_by VARCHAR(100)
 )
 BEGIN
-    DECLARE v_category_id INT;
-    DECLARE v_fund_source_id INT;
+    DECLARE v_assistance_type_id INT;
+    DECLARE v_budget_id INT;
+    DECLARE v_ceiling_id INT;
     DECLARE v_current_status VARCHAR(20);
     DECLARE v_daily_ceiling DECIMAL(15,2);
     DECLARE v_today_total DECIMAL(15,2);
     
     -- Get request details
-    SELECT category_id, fund_source_id, status 
-    INTO v_category_id, v_fund_source_id, v_current_status
+    SELECT assistance_type_id, budget_id, ceiling_id, status 
+    INTO v_assistance_type_id, v_budget_id, v_ceiling_id, v_current_status
     FROM assistance_requests 
-    WHERE id = p_request_id;
+    WHERE request_id = p_request_id;
     
     -- Check if request exists and can be approved
     IF v_current_status IS NULL THEN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Request not found';
     END IF;
     
-    IF v_current_status != 'pending' THEN
+    IF v_current_status != 'Pending' THEN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Request cannot be approved';
     END IF;
     
-    -- Get daily ceiling
-    SELECT ceiling_amount INTO v_daily_ceiling 
-    FROM daily_ceiling_settings 
-    WHERE is_active = TRUE;
+    -- Get daily ceiling from the request's ceiling
+    SELECT amount_limit INTO v_daily_ceiling 
+    FROM daily_ceilings 
+    WHERE ceiling_id = v_ceiling_id;
     
-    -- Calculate today's total approved
-    SELECT COALESCE(SUM(approved_amount), 0) INTO v_today_total
+    -- Calculate today's total approved for this budget
+    SELECT COALESCE(SUM(amount), 0) INTO v_today_total
     FROM assistance_requests 
-    WHERE request_date = CURDATE() 
-    AND status IN ('approved', 'disbursed');
+    WHERE budget_id = v_budget_id
+    AND date_requested = CURDATE() 
+    AND status IN ('Approved', 'Processed');
     
     -- Check daily ceiling
     IF (v_today_total + p_approved_amount) > v_daily_ceiling THEN
@@ -396,34 +442,35 @@ BEGIN
     
     -- Update request
     UPDATE assistance_requests 
-    SET status = 'approved',
-        approved_amount = p_approved_amount,
-        approval_date = CURDATE(),
+    SET status = 'Approved',
+        amount = p_approved_amount,
+        date_approved = CURDATE(),
         approved_by = p_approved_by,
         updated_at = CURRENT_TIMESTAMP
-    WHERE id = p_request_id;
+    WHERE request_id = p_request_id;
     
     -- Update category daily total
     INSERT INTO category_daily_totals (summary_date, category_id, total_amount, request_count)
-    VALUES (CURDATE(), v_category_id, p_approved_amount, 1)
+    VALUES (CURDATE(), v_assistance_type_id, p_approved_amount, 1)
     ON DUPLICATE KEY UPDATE 
         total_amount = total_amount + p_approved_amount,
         request_count = request_count + 1;
     
-    -- Update fund daily total
-    INSERT INTO fund_daily_totals (summary_date, fund_source_id, total_used, remaining_budget, utilization_rate)
-    VALUES (CURDATE(), v_fund_source_id, p_approved_amount, 
-            (SELECT budget - used_amount FROM funding_sources WHERE id = v_fund_source_id),
-            (SELECT ROUND((used_amount + p_approved_amount) / budget * 100, 2) FROM funding_sources WHERE id = v_fund_source_id))
-    ON DUPLICATE KEY UPDATE 
-        total_used = total_used + p_approved_amount,
-        remaining_budget = (SELECT budget - used_amount FROM funding_sources WHERE id = v_fund_source_id),
-        utilization_rate = (SELECT ROUND((used_amount + p_approved_amount) / budget * 100, 2) FROM funding_sources WHERE id = v_fund_source_id);
-    
-    -- Update funding source used amount
-    UPDATE funding_sources 
+    -- Update budget used amount
+    UPDATE budgets 
     SET used_amount = used_amount + p_approved_amount
-    WHERE id = v_fund_source_id;
+    WHERE budget_id = v_budget_id;
+    
+    -- Update funding source allocated amount and remaining budget
+    UPDATE funding_sources 
+    SET allocated = allocated + p_approved_amount,
+        remaining = budget - allocated,
+        utilization = CASE 
+            WHEN budget > 0 THEN (allocated / budget) * 100 
+            ELSE 0 
+        END,
+        updated_at = CURRENT_TIMESTAMP
+    WHERE id = (SELECT fund_source_id FROM assistance_requests WHERE request_id = p_request_id);
     
     -- Update daily summary
     UPDATE daily_summaries 
@@ -452,11 +499,22 @@ BEGIN
     FROM assistance_requests
     WHERE id = NEW.request_id;
     
+    -- Update funding source allocated amount and remaining budget
+    UPDATE funding_sources 
+    SET allocated = allocated + NEW.amount,
+        remaining = budget - allocated,
+        utilization = CASE 
+            WHEN budget > 0 THEN (allocated / budget) * 100 
+            ELSE 0 
+        END,
+        updated_at = CURRENT_TIMESTAMP
+    WHERE id = v_fund_source_id;
+    
     -- Update fund daily total
     UPDATE fund_daily_totals 
     SET total_used = total_used + NEW.amount,
-        remaining_budget = (SELECT budget - used_amount FROM funding_sources WHERE id = v_fund_source_id),
-        utilization_rate = (SELECT ROUND((used_amount + NEW.amount) / budget * 100, 2) FROM funding_sources WHERE id = v_fund_source_id)
+        remaining_budget = (SELECT budget - allocated FROM funding_sources WHERE id = v_fund_source_id),
+        utilization_rate = (SELECT ROUND((allocated + NEW.amount) / budget * 100, 2) FROM funding_sources WHERE id = v_fund_source_id)
     WHERE summary_date = NEW.disbursement_date AND fund_source_id = v_fund_source_id;
     
     -- Update daily summary
@@ -471,10 +529,10 @@ DELIMITER ;
 -- =====================================================
 
 -- Insert sample assistance requests
-INSERT INTO assistance_requests (request_number, beneficiary_name, beneficiary_contact, beneficiary_address, category_id, fund_source_id, requested_amount, approved_amount, status, request_date, approval_date, approved_by) VALUES
-('AR-2025-001', 'Juan Dela Cruz', '09123456789', 'Brgy. Poblacion, Valencia City', 1, 1, 5000.00, 5000.00, 'approved', CURDATE(), CURDATE(), 'Admin User'),
-('AR-2025-002', 'Maria Santos', '09234567890', 'Brgy. Bagontaas, Valencia City', 2, 2, 15000.00, 15000.00, 'approved', CURDATE(), CURDATE(), 'Admin User'),
-('AR-2025-003', 'Pedro Martinez', '09345678901', 'Brgy. Lumbayao, Valencia City', 3, 1, 8000.00, 8000.00, 'pending', CURDATE(), NULL, NULL);
+INSERT INTO assistance_requests (request_number, beneficiary_name, beneficiary_contact, beneficiary_address, assistance_type_id, budget_id, ceiling_id, amount, status, date_requested, date_approved, approved_by) VALUES
+('AR-2025-001', 'Juan Dela Cruz', '09123456789', 'Brgy. Poblacion, Valencia City', 1, 1, 1, 5000.00, 'Approved', CURDATE(), CURDATE(), 'Admin User'),
+('AR-2025-002', 'Maria Santos', '09234567890', 'Brgy. Bagontaas, Valencia City', 2, 2, 2, 15000.00, 'Approved', CURDATE(), CURDATE(), 'Admin User'),
+('AR-2025-003', 'Pedro Martinez', '09345678901', 'Brgy. Lumbayao, Valencia City', 3, 1, 1, 8000.00, 'Pending', CURDATE(), NULL, NULL);
 
 -- Insert sample disbursements
 INSERT INTO disbursements (request_id, disbursement_number, amount, disbursement_date, disbursed_by, receipt_number) VALUES

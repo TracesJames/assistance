@@ -1,7 +1,57 @@
 <?php
 require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/../controllers/SettingsController.php';
 
-// Settings data is passed from SettingsController
+// Handle AJAX requests
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action'])) {
+    header('Content-Type: application/json');
+    
+    try {
+        $controller = new SettingsController();
+        $input = json_decode(file_get_contents('php://input'), true);
+        
+        switch ($_GET['action']) {
+            case 'save':
+                $result = $controller->saveSettings($input);
+                echo json_encode(['success' => true, 'message' => 'Settings saved successfully']);
+                exit;
+                
+            case 'reset':
+                $result = $controller->resetToDefaults();
+                echo json_encode(['success' => true, 'message' => 'Settings reset to defaults successfully']);
+                exit;
+                
+            case 'reset_transactions':
+                if (isset($input['confirm']) && $input['confirm']) {
+                    $result = $controller->resetTransactions();
+                    echo json_encode(['success' => true, 'message' => 'All transactions have been reset successfully']);
+                } else {
+                    echo json_encode(['success' => false, 'message' => 'Confirmation required']);
+                }
+                exit;
+                
+            case 'reset_all_data':
+                if (isset($input['confirm']) && $input['confirm']) {
+                    $result = $controller->resetAllData();
+                    echo json_encode(['success' => true, 'message' => 'All data has been reset successfully']);
+                } else {
+                    echo json_encode(['success' => false, 'message' => 'Confirmation required']);
+                }
+                exit;
+                
+            default:
+                echo json_encode(['success' => false, 'message' => 'Invalid action']);
+                exit;
+        }
+    } catch (Exception $e) {
+        echo json_encode(['success' => false, 'message' => $e->getMessage()]);
+        exit;
+    }
+}
+
+// Get settings data from controller
+$controller = new SettingsController();
+$settingsData = $controller->getSettingsData();
 
 $currentPage = 'settings';
 $pageTitle = 'System Settings';
@@ -40,19 +90,19 @@ ob_start();
       <div class="space-y-4">
         <div>
           <label class="block text-sm font-medium text-slate-700 mb-2">Organization Name</label>
-          <input type="text" id="org-name" value="' . htmlspecialchars($settingsData['system_settings']['organization_name']) . '" class="w-full rounded-lg border px-3 py-2 focus:ring-2 focus:ring-indigo-500 focus:border-transparent">
+          <input type="text" id="org-name" value="<?= htmlspecialchars($settingsData['system_settings']['organization_name']) ?>" class="w-full rounded-lg border px-3 py-2 focus:ring-2 focus:ring-indigo-500 focus:border-transparent">
         </div>
         
         <div>
           <label class="block text-sm font-medium text-slate-700 mb-2">System Title</label>
-          <input type="text" id="system-title" value="' . htmlspecialchars($settingsData['system_settings']['system_title']) . '" class="w-full rounded-lg border px-3 py-2 focus:ring-2 focus:ring-indigo-500 focus:border-transparent">
+          <input type="text" id="system-title" value="<?= htmlspecialchars($settingsData['system_settings']['system_title']) ?>" class="w-full rounded-lg border px-3 py-2 focus:ring-2 focus:ring-indigo-500 focus:border-transparent">
         </div>
         
         <div class="grid grid-cols-2 gap-4">
           <div>
             <label class="block text-sm font-medium text-slate-700 mb-2">Currency</label>
             <select id="currency" class="w-full rounded-lg border px-3 py-2 focus:ring-2 focus:ring-indigo-500 focus:border-transparent">
-              <option value="PHP" ' . ($settingsData['system_settings']['currency'] == 'PHP' ? 'selected' : '') . '>PHP</option>
+              <option value="PHP" <?= ($settingsData['system_settings']['currency'] == 'PHP' ? 'selected' : '') ?>>PHP</option>
               <option value="USD">USD</option>
               <option value="EUR">EUR</option>
             </select>
@@ -60,7 +110,7 @@ ob_start();
           
           <div>
             <label class="block text-sm font-medium text-slate-700 mb-2">Currency Symbol</label>
-            <input type="text" id="currency-symbol" value="' . htmlspecialchars($settingsData['system_settings']['currency_symbol']) . '" class="w-full rounded-lg border px-3 py-2 focus:ring-2 focus:ring-indigo-500 focus:border-transparent">
+            <input type="text" id="currency-symbol" value="<?= htmlspecialchars($settingsData['system_settings']['currency_symbol']) ?>" class="w-full rounded-lg border px-3 py-2 focus:ring-2 focus:ring-indigo-500 focus:border-transparent">
           </div>
         </div>
         
@@ -68,7 +118,7 @@ ob_start();
           <div>
             <label class="block text-sm font-medium text-slate-700 mb-2">Timezone</label>
             <select id="timezone" class="w-full rounded-lg border px-3 py-2 focus:ring-2 focus:ring-indigo-500 focus:border-transparent">
-              <option value="Asia/Manila" ' . ($settingsData['system_settings']['timezone'] == 'Asia/Manila' ? 'selected' : '') . '>Asia/Manila</option>
+              <option value="Asia/Manila" <?= ($settingsData['system_settings']['timezone'] == 'Asia/Manila' ? 'selected' : '') ?>>Asia/Manila</option>
               <option value="UTC">UTC</option>
               <option value="America/New_York">America/New_York</option>
             </select>
@@ -77,117 +127,117 @@ ob_start();
           <div>
             <label class="block text-sm font-medium text-slate-700 mb-2">Date Format</label>
             <select id="date-format" class="w-full rounded-lg border px-3 py-2 focus:ring-2 focus:ring-indigo-500 focus:border-transparent">
-              <option value="Y-m-d" ' . ($settingsData['system_settings']['date_format'] == 'Y-m-d' ? 'selected' : '') . '>Y-m-d</option>
+              <option value="Y-m-d" <?= ($settingsData['system_settings']['date_format'] == 'Y-m-d' ? 'selected' : '') ?>>Y-m-d</option>
               <option value="d/m/Y">d/m/Y</option>
               <option value="m/d/Y">m/d/Y</option>
             </select>
           </div>
         </div>
-      </div>
-    </div>
-
-    <!-- Assistance Categories -->
-    <div class="card p-6 w-full max-w-4xl">
-      <div class="flex items-center gap-3 mb-6">
-        <div class="w-9 h-9 rounded-lg bg-purple-50 text-purple-600 grid place-items-center">
-          <i class="fas fa-list"></i>
-        </div>
-        <div>
-          <h3 class="font-semibold text-slate-800">Assistance Categories</h3>
-          <p class="text-xs text-slate-500">Configure assistance types and limits</p>
-        </div>
-      </div>
-      
-      <div class="space-y-4">
-        ' . implode('', array_map(function($category, $index) {
-          $icons = [
-            'Medicine' => 'fas fa-pills text-pink-500',
-            'Hospitalization' => 'fas fa-hospital text-red-500',
-            'Educational' => 'fas fa-graduation-cap text-blue-500',
-            'Burial' => 'fas fa-cross text-purple-500',
-            'Subsistence' => 'fas fa-utensils text-orange-500'
-          ];
-          
-          $icon = $icons[$category['name']] ?? 'fas fa-circle text-slate-500';
-          
-          return '
-          <div class="border border-slate-200 rounded-lg p-4">
-            <div class="flex items-center justify-between mb-3">
-              <div class="flex items-center">
-                <input type="checkbox" id="category-' . $index . '-enabled" ' . ($category['enabled'] ? 'checked' : '') . ' class="mr-3 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
-                <div class="w-8 h-8 rounded-lg bg-slate-100 grid place-items-center mr-3">
-                  <i class="' . $icon . ' text-sm"></i>
-                </div>
-                <span class="font-medium text-slate-700">' . htmlspecialchars($category['name']) . '</span>
+        
+        <!-- Notification Settings -->
+        <div class="border-t pt-4 mt-4">
+          <h4 class="text-sm font-medium text-slate-700 mb-3">Notification Settings</h4>
+          <div class="space-y-3">
+            <div class="flex items-center justify-between">
+              <div>
+                <label class="text-sm font-medium text-slate-700">Email Notifications</label>
+                <p class="text-xs text-slate-500">Receive email alerts for important events</p>
               </div>
-              <span class="text-sm text-slate-500">Max: ₱' . number_format($category['max_amount'], 2) . '</span>
+              <label class="relative inline-flex items-center cursor-pointer">
+                <input type="checkbox" id="email-notifications" class="sr-only peer" <?= ($settingsData['system_settings']['email_notifications'] ?? true ? 'checked' : '') ?>>
+                <div class="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-indigo-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
+              </label>
             </div>
             
-            <div class="flex items-center space-x-4">
-              <div class="flex-1">
-                <label class="block text-sm font-medium text-slate-700 mb-1">Maximum Amount</label>
-                <div class="relative">
-                  <span class="absolute left-3 top-1/2 transform -translate-y-1/2 text-slate-500">₱</span>
-                  <input type="number" id="category-' . $index . '-max" value="' . $category['max_amount'] . '" min="0" step="100" class="pl-8 w-full rounded-lg border px-3 py-2 focus:ring-2 focus:ring-indigo-500 focus:border-transparent">
-                </div>
+            <div class="flex items-center justify-between">
+              <div>
+                <label class="text-sm font-medium text-slate-700">Budget Alerts</label>
+                <p class="text-xs text-slate-500">Get notified when budget limits are reached</p>
               </div>
-              
-              <button class="bg-slate-100 text-slate-600 px-3 py-2 rounded-lg hover:bg-slate-200 transition-colors" onclick="editCategory(' . $index . ')">
-                <i class="fas fa-edit"></i>
-              </button>
+              <label class="relative inline-flex items-center cursor-pointer">
+                <input type="checkbox" id="budget-alerts" class="sr-only peer" <?= ($settingsData['system_settings']['budget_alerts'] ?? true ? 'checked' : '') ?>>
+                <div class="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-indigo-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
+              </label>
             </div>
-          </div>';
-        }, $settingsData['assistance_categories'], array_keys($settingsData['assistance_categories']))) . '
+            
+            <div class="flex items-center justify-between">
+              <div>
+                <label class="text-sm font-medium text-slate-700">Daily Reports</label>
+                <p class="text-xs text-slate-500">Receive daily summary reports</p>
+              </div>
+              <label class="relative inline-flex items-center cursor-pointer">
+                <input type="checkbox" id="daily-reports" class="sr-only peer" <?= ($settingsData['system_settings']['daily_reports'] ?? false ? 'checked' : '') ?>>
+                <div class="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-indigo-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
+              </label>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
 
-    <!-- Notification Settings -->
+
+    <!-- Daily Ceiling Settings -->
     <div class="card p-6 w-full max-w-4xl">
       <div class="flex items-center gap-3 mb-6">
-        <div class="w-9 h-9 rounded-lg bg-green-50 text-green-600 grid place-items-center">
-          <i class="fas fa-bell"></i>
+        <div class="w-9 h-9 rounded-lg bg-blue-50 text-blue-600 grid place-items-center">
+          <i class="fas fa-chart-pie"></i>
         </div>
         <div>
-          <h3 class="font-semibold text-slate-800">Notification Settings</h3>
-          <p class="text-xs text-slate-500">Configure system alerts and notifications</p>
+          <h3 class="font-semibold text-slate-800">Daily Ceiling Settings</h3>
+          <p class="text-xs text-slate-500">Configure daily spending limits and reset frequency</p>
         </div>
       </div>
       
       <div class="space-y-4">
-        <div class="flex items-center justify-between p-3 bg-slate-50 rounded-lg">
+        <div class="grid grid-cols-2 gap-4">
           <div>
-            <div class="font-medium text-slate-700">Email Notifications</div>
-            <div class="text-xs text-slate-500">Receive alerts via email</div>
+            <label class="block text-sm font-medium text-slate-700 mb-2">Daily Ceiling Amount</label>
+            <div class="relative">
+              <span class="absolute left-3 top-1/2 transform -translate-y-1/2 text-slate-500">₱</span>
+              <input type="number" id="daily-ceiling" value="<?= $settingsData['daily_ceiling']['ceiling_amount'] ?? 50000 ?>" min="0" step="100" class="pl-8 w-full rounded-lg border px-3 py-2 focus:ring-2 focus:ring-indigo-500 focus:border-transparent">
+            </div>
           </div>
-          <label class="relative inline-flex items-center cursor-pointer">
-            <input type="checkbox" id="email-notifications" checked class="sr-only peer">
-            <div class="w-11 h-6 bg-slate-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-indigo-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[\'\'] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
-          </label>
+          
+          <div>
+            <label class="block text-sm font-medium text-slate-700 mb-2">Reset Frequency</label>
+            <select id="ceiling-reset" class="w-full rounded-lg border px-3 py-2 focus:ring-2 focus:ring-indigo-500 focus:border-transparent">
+              <option value="daily" <?= (($settingsData['daily_ceiling']['reset_frequency'] ?? 'daily') == 'daily' ? 'selected' : '') ?>>Daily</option>
+              <option value="weekly" <?= (($settingsData['daily_ceiling']['reset_frequency'] ?? 'daily') == 'weekly' ? 'selected' : '') ?>>Weekly</option>
+              <option value="monthly" <?= (($settingsData['daily_ceiling']['reset_frequency'] ?? 'daily') == 'monthly' ? 'selected' : '') ?>>Monthly</option>
+            </select>
+          </div>
         </div>
         
-        <div class="flex items-center justify-between p-3 bg-slate-50 rounded-lg">
-          <div>
-            <div class="font-medium text-slate-700">Budget Alerts</div>
-            <div class="text-xs text-slate-500">Notify when budget thresholds are reached</div>
+        <div class="bg-blue-50 rounded-lg p-4">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-sm font-medium text-blue-800">Today\'s Total Approved</span>
+            <span id="today-total-approved" class="text-lg font-bold text-blue-600">₱0.00</span>
           </div>
-          <label class="relative inline-flex items-center cursor-pointer">
-            <input type="checkbox" id="budget-alerts" checked class="sr-only peer">
-            <div class="w-11 h-6 bg-slate-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-indigo-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[\'\'] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
-          </label>
-        </div>
-        
-        <div class="flex items-center justify-between p-3 bg-slate-50 rounded-lg">
-          <div>
-            <div class="font-medium text-slate-700">Daily Reports</div>
-            <div class="text-xs text-slate-500">Send daily summary reports</div>
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-sm font-medium text-blue-800">Total Daily Ceiling</span>
+            <span id="total-daily-ceiling" class="text-lg font-bold text-blue-600">₱<?= number_format($settingsData['daily_ceiling']['ceiling_amount'] ?? 50000, 2) ?></span>
           </div>
-          <label class="relative inline-flex items-center cursor-pointer">
-            <input type="checkbox" id="daily-reports" class="sr-only peer">
-            <div class="w-11 h-6 bg-slate-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-indigo-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[\'\'] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
-          </label>
+          <div class="w-full bg-blue-200 rounded-full h-3">
+            <div id="ceiling-utilization-bar" class="bg-blue-600 h-3 rounded-full transition-all duration-500" style="width: 0%"></div>
+          </div>
+          <div id="ceiling-utilization-text" class="text-xs text-blue-600 mt-1">0% of daily ceiling used</div>
+          
+          <!-- Real-time status indicator -->
+          <div class="mt-3 pt-3 border-t border-blue-200">
+            <div class="flex items-center justify-between">
+              <span class="text-xs text-blue-700">Status:</span>
+              <span id="ceiling-status" class="text-xs font-medium text-blue-600">✅ Within limits</span>
+            </div>
+            <div class="flex items-center justify-between mt-1">
+              <span class="text-xs text-blue-700">Last Updated:</span>
+              <span id="ceiling-last-updated" class="text-xs text-blue-600"><?= date('g:i:s A') ?></span>
+            </div>
+          </div>
         </div>
       </div>
     </div>
+
+
   </section>
 
   <!-- Right column -->
@@ -222,101 +272,42 @@ ob_start();
           </div>
         </button>
         
-        <button id="export-settings" class="w-full p-3 bg-green-50 text-green-700 rounded-lg hover:bg-green-100 transition-colors text-left">
-          <div class="flex items-center gap-3">
-            <i class="fas fa-download"></i>
-            <div>
-              <div class="font-medium">Export Settings</div>
-              <div class="text-xs text-green-600">Download configuration</div>
-            </div>
-          </div>
-        </button>
-        
-        <button id="import-settings" class="w-full p-3 bg-blue-50 text-blue-700 rounded-lg hover:bg-blue-100 transition-colors text-left">
-          <div class="flex items-center gap-3">
-            <i class="fas fa-upload"></i>
-            <div>
-              <div class="font-medium">Import Settings</div>
-              <div class="text-xs text-blue-600">Upload configuration</div>
-            </div>
-          </div>
-        </button>
       </div>
     </div>
 
-    <!-- System Information -->
+    <!-- Data Management -->
     <div class="card p-6">
       <div class="flex items-center gap-2 mb-4">
-        <div class="w-8 h-8 rounded-lg bg-purple-50 text-purple-600 grid place-items-center">
-          <i class="fas fa-info-circle"></i>
+        <div class="w-8 h-8 rounded-lg bg-red-50 text-red-600 grid place-items-center">
+          <i class="fas fa-database"></i>
         </div>
-        <h3 class="font-semibold text-slate-800">System Information</h3>
-      </div>
-      
-      <div class="space-y-3 text-sm">
-        <div class="flex justify-between">
-          <span class="text-slate-600">Version</span>
-          <span class="font-medium text-slate-800">1.0.0</span>
-        </div>
-        
-        <div class="flex justify-between">
-          <span class="text-slate-600">Last Updated</span>
-          <span class="font-medium text-slate-800">' . date('M j, Y') . '</span>
-        </div>
-        
-        <div class="flex justify-between">
-          <span class="text-slate-600">Database</span>
-          <span class="font-medium text-slate-800">MySQL</span>
-        </div>
-        
-        <div class="flex justify-between">
-          <span class="text-slate-600">PHP Version</span>
-          <span class="font-medium text-slate-800">' . phpversion() . '</span>
-        </div>
-      </div>
-    </div>
-
-    <!-- Help & Support -->
-    <div class="card p-6">
-      <div class="flex items-center gap-2 mb-4">
-        <div class="w-8 h-8 rounded-lg bg-amber-50 text-amber-600 grid place-items-center">
-          <i class="fas fa-question-circle"></i>
-        </div>
-        <h3 class="font-semibold text-slate-800">Help & Support</h3>
+        <h3 class="font-semibold text-slate-800">Data Management</h3>
       </div>
       
       <div class="space-y-3">
-        <button class="w-full p-3 bg-amber-50 text-amber-700 rounded-lg hover:bg-amber-100 transition-colors text-left">
+        <button id="reset-transactions" class="w-full p-3 bg-orange-50 text-orange-700 rounded-lg hover:bg-orange-100 transition-colors text-left">
           <div class="flex items-center gap-3">
-            <i class="fas fa-book"></i>
+            <i class="fas fa-undo"></i>
             <div>
-              <div class="font-medium">User Manual</div>
-              <div class="text-xs text-amber-600">System documentation</div>
+              <div class="font-medium">Reset Transactions</div>
+              <div class="text-xs text-orange-600">Clear all transaction data</div>
             </div>
           </div>
         </button>
         
-        <button class="w-full p-3 bg-blue-50 text-blue-700 rounded-lg hover:bg-blue-100 transition-colors text-left">
+        <button id="reset-all-data" class="w-full p-3 bg-red-50 text-red-700 rounded-lg hover:bg-red-100 transition-colors text-left">
           <div class="flex items-center gap-3">
-            <i class="fas fa-video"></i>
+            <i class="fas fa-trash"></i>
             <div>
-              <div class="font-medium">Video Tutorials</div>
-              <div class="text-xs text-blue-600">Step-by-step guides</div>
-            </div>
-          </div>
-        </button>
-        
-        <button class="w-full p-3 bg-green-50 text-green-700 rounded-lg hover:bg-green-100 transition-colors text-left">
-          <div class="flex items-center gap-3">
-            <i class="fas fa-headset"></i>
-            <div>
-              <div class="font-medium">Contact Support</div>
-              <div class="text-xs text-green-600">Get help from experts</div>
+              <div class="font-medium">Reset All Data</div>
+              <div class="text-xs text-red-600">Clear all system data</div>
             </div>
           </div>
         </button>
       </div>
     </div>
+
+
   </aside>
 </div>
 
@@ -343,13 +334,26 @@ document.addEventListener("DOMContentLoaded", function() {
             daily_reports: document.getElementById("daily-reports").checked
           };
           
-          // Here you would make an API call to save the settings
-          showToast("success", "Settings Saved", "All settings have been updated successfully");
+          // Make API call to save the settings
+          const response = await fetch("settings.php?action=save", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json"
+            },
+            body: JSON.stringify(settings)
+          });
           
-          // Refresh the page to show updated settings
-          setTimeout(() => {
-            location.reload();
-          }, 1000);
+          const result = await response.json();
+          
+          if (result.success) {
+            showToast("success", "Settings Saved", "All settings have been updated successfully");
+            // Refresh the page to show updated settings
+            setTimeout(() => {
+              location.reload();
+            }, 1000);
+          } else {
+            throw new Error(result.message || "Failed to save settings");
+          }
         } catch (error) {
           showToast("error", "Save Failed", "Failed to save settings. Please try again.");
         }
@@ -363,39 +367,93 @@ document.addEventListener("DOMContentLoaded", function() {
   
   [resetSettingsBtn, resetSettingsBtn2].forEach(btn => {
     if (btn) {
-      btn.addEventListener("click", () => {
+      btn.addEventListener("click", async () => {
         if (confirm("Reset all settings to default values? This action cannot be undone.")) {
-          showToast("info", "Settings Reset", "Settings have been reset to default values");
-          location.reload();
+          try {
+            const response = await fetch("settings.php?action=reset", {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json"
+              },
+              body: JSON.stringify({})
+            });
+            
+            const result = await response.json();
+            
+            if (result.success) {
+              showToast("success", "Settings Reset", "Settings have been reset to default values");
+              location.reload();
+            } else {
+              throw new Error(result.message || "Failed to reset settings");
+            }
+          } catch (error) {
+            showToast("error", "Reset Failed", "Failed to reset settings. Please try again.");
+          }
         }
       });
     }
   });
   
   // Other button functionalities
-  document.getElementById("export-settings").addEventListener("click", () => {
-    showToast("info", "Export Feature", "Export functionality will be implemented in the next version");
+  
+  // Data management functionality
+  document.getElementById("reset-transactions").addEventListener("click", async () => {
+    if (confirm("Are you sure you want to reset all transactions? This action cannot be undone and will delete all assistance requests, disbursements, and related data.")) {
+      try {
+        const response = await fetch("settings.php?action=reset_transactions", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({ confirm: true })
+        });
+        
+        const result = await response.json();
+        
+        if (result.success) {
+          showToast("success", "Transactions Reset", result.message || "All transactions have been reset successfully");
+          setTimeout(() => {
+            location.reload();
+          }, 2000);
+        } else {
+          throw new Error(result.message || "Failed to reset transactions");
+        }
+      } catch (error) {
+        showToast("error", "Reset Failed", "Failed to reset transactions. Please try again.");
+      }
+    }
   });
   
-  document.getElementById("import-settings").addEventListener("click", () => {
-    showToast("info", "Import Feature", "Import functionality will be implemented in the next version");
+  document.getElementById("reset-all-data").addEventListener("click", async () => {
+    if (confirm("Are you sure you want to reset ALL data? This will delete everything including funding sources, categories, and all transactions. This action cannot be undone!")) {
+      if (confirm("This is your final warning. All data will be permanently deleted. Are you absolutely sure?")) {
+        try {
+          const response = await fetch("settings.php?action=reset_all_data", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json"
+            },
+            body: JSON.stringify({ confirm: true })
+          });
+          
+          const result = await response.json();
+          
+          if (result.success) {
+            showToast("success", "All Data Reset", result.message || "All data has been reset successfully");
+            setTimeout(() => {
+              location.reload();
+            }, 2000);
+          } else {
+            throw new Error(result.message || "Failed to reset all data");
+          }
+        } catch (error) {
+          showToast("error", "Reset Failed", "Failed to reset all data. Please try again.");
+        }
+      }
+    }
   });
   
-  // Help & support buttons
-  document.querySelectorAll(".bg-amber-50, .bg-blue-50, .bg-green-50").forEach(btn => {
-    btn.addEventListener("click", function() {
-      const actionName = this.querySelector(".font-medium").textContent;
-      showToast("info", "Help & Support", `${actionName} feature will be implemented in the next version`);
-    });
-  });
   
-  // Edit category functionality
-  window.editCategory = function(index) {
-    const maxInput = document.getElementById(`category-${index}-max`);
-    const enabledCheckbox = document.getElementById(`category-${index}-enabled`);
-    
-    showToast("info", "Edit Category", "Category editing functionality will be implemented in the next version");
-  };
   
   // Currency change handler
   document.getElementById("currency").addEventListener("change", function() {
@@ -409,6 +467,7 @@ document.addEventListener("DOMContentLoaded", function() {
     document.getElementById("currency-symbol").value = symbolMap[currency] || "₱";
   });
   
+  
   // Daily ceiling and category connection functionality
   const dailyCeilingInput = document.getElementById("daily-ceiling");
   const ceilingResetSelect = document.getElementById("ceiling-reset");
@@ -421,6 +480,7 @@ document.addEventListener("DOMContentLoaded", function() {
           await updateDailyCeiling(newCeiling);
           showToast("success", "Daily Ceiling Updated", "Daily ceiling has been updated successfully");
           updateConnectionStatus();
+          updateDailyCeilingDisplay();
         } catch (error) {
           showToast("error", "Update Failed", "Failed to update daily ceiling. Please try again.");
         }
@@ -439,6 +499,61 @@ document.addEventListener("DOMContentLoaded", function() {
       }
     });
   }
+  
+  
+  // Update daily ceiling display
+  function updateDailyCeilingDisplay() {
+    const todayTotalElement = document.getElementById("today-total-approved");
+    const totalCeilingElement = document.getElementById("total-daily-ceiling");
+    const utilizationBarElement = document.getElementById("ceiling-utilization-bar");
+    const utilizationTextElement = document.getElementById("ceiling-utilization-text");
+    const statusElement = document.getElementById("ceiling-status");
+    const lastUpdatedElement = document.getElementById("ceiling-last-updated");
+    
+    if (todayTotalElement && totalCeilingElement) {
+      const todayTotal = parseFloat(todayTotalElement.textContent.replace("₱", "").replace(/,/g, "")) || 0;
+      const totalCeiling = parseFloat(totalCeilingElement.textContent.replace("₱", "").replace(/,/g, "")) || 0;
+      const utilizationPercentage = totalCeiling > 0 ? (todayTotal / totalCeiling) * 100 : 0;
+      
+      if (utilizationBarElement) {
+        utilizationBarElement.style.width = Math.min(utilizationPercentage, 100) + "%";
+        // Update color based on utilization
+        if (utilizationPercentage >= 100) {
+          utilizationBarElement.className = "bg-red-500 h-3 rounded-full transition-all duration-500";
+        } else if (utilizationPercentage >= 80) {
+          utilizationBarElement.className = "bg-orange-500 h-3 rounded-full transition-all duration-500";
+        } else {
+          utilizationBarElement.className = "bg-green-500 h-3 rounded-full transition-all duration-500";
+        }
+      }
+      
+      if (utilizationTextElement) {
+        utilizationTextElement.textContent = utilizationPercentage.toFixed(1) + "% of daily ceiling used";
+      }
+      
+      if (statusElement) {
+        if (utilizationPercentage >= 100) {
+          statusElement.innerHTML = "⚠️ Exceeded";
+          statusElement.className = "text-xs font-medium text-red-600";
+        } else if (utilizationPercentage >= 80) {
+          statusElement.innerHTML = "⚠️ High usage";
+          statusElement.className = "text-xs font-medium text-orange-600";
+        } else {
+          statusElement.innerHTML = "✅ Within limits";
+          statusElement.className = "text-xs font-medium text-green-600";
+        }
+      }
+      
+      if (lastUpdatedElement) {
+        lastUpdatedElement.textContent = new Date().toLocaleTimeString();
+      }
+    }
+  }
+  
+  
+  
+  // Initialize daily ceiling display
+  updateDailyCeilingDisplay();
   
   // Load category connection data
   loadCategoryConnectionData();
@@ -466,93 +581,11 @@ document.addEventListener("DOMContentLoaded", function() {
         }
       }
       
-      // Load category data
-      const categoryResponse = await fetch("../api/assistance_api.php?action=assistance_categories");
-      if (categoryResponse.ok) {
-        const categoryData = await categoryResponse.json();
-        if (categoryData.success) {
-          updateCategoryConnectionList(categoryData.data);
-        }
-      }
     } catch (error) {
       console.log("Failed to load connection data:", error);
     }
   }
   
-  // Update category connection list
-  function updateCategoryConnectionList(categories) {
-    const container = document.getElementById("category-connection-list");
-    if (!container) return;
-    
-    let html = "";
-    categories.forEach(category => {
-      const todayApproved = category.today_approved || 0;
-      const maxAmount = category.max_amount || 0;
-      const utilizationPercent = maxAmount > 0 ? Math.min(100, (todayApproved / maxAmount) * 100) : 0;
-      
-      html += `
-        <div class="border border-green-200 rounded-lg p-3 bg-white">
-          <div class="flex items-center justify-between mb-2">
-            <div class="flex items-center gap-3">
-              <div class="w-6 h-6 rounded-lg bg-green-100 text-green-600 grid place-items-center">
-                <i class="fas fa-check text-xs"></i>
-              </div>
-              <span class="font-medium text-green-800">${category.name}</span>
-            </div>
-            <div class="text-xs text-green-600">
-              Today: ₱${parseFloat(todayApproved).toLocaleString("en-US", {minimumFractionDigits: 2})} / ₱${parseFloat(maxAmount).toLocaleString("en-US", {minimumFractionDigits: 2})}
-            </div>
-          </div>
-          
-          <div class="grid grid-cols-2 gap-3">
-            <div>
-              <label class="block text-xs font-medium text-green-700 mb-1">Category Limit</label>
-              <div class="relative">
-                <span class="absolute left-2 top-1/2 transform -translate-y-1/2 text-green-500 text-xs">₱</span>
-                <input type="number" id="category-limit-${category.id}" value="${maxAmount}" min="0" step="100" class="pl-6 w-full rounded-lg border border-green-200 px-2 py-1 text-sm focus:ring-2 focus:ring-green-500 focus:border-transparent">
-              </div>
-            </div>
-            
-            <div>
-              <label class="block text-xs font-medium text-green-700 mb-1">Today Usage</label>
-              <div class="text-sm font-medium text-green-800 bg-green-100 px-2 py-1 rounded">
-                ₱${parseFloat(todayApproved).toLocaleString("en-US", {minimumFractionDigits: 2})}
-              </div>
-            </div>
-          </div>
-          
-          <div class="mt-2">
-            <div class="w-full bg-green-200 rounded-full h-2">
-              <div class="bg-green-600 h-2 rounded-full" style="width: ${utilizationPercent}%"></div>
-            </div>
-            <div class="text-xs text-green-600 mt-1">
-              ${utilizationPercent.toFixed(1)}% of daily limit used
-            </div>
-          </div>
-        </div>
-      `;
-    });
-    
-    container.innerHTML = html;
-    
-    // Add event listeners to category limit inputs
-    document.querySelectorAll("[id^=\"category-limit-\"]").forEach(input => {
-      input.addEventListener("change", async function() {
-        const categoryId = this.id.replace("category-limit-", "");
-        const newLimit = parseFloat(this.value);
-        
-        if (newLimit >= 0) {
-          try {
-            await updateCategoryLimit(categoryId, newLimit);
-            showToast("success", "Category Limit Updated", "Category limit has been updated successfully");
-            updateConnectionStatus();
-          } catch (error) {
-            showToast("error", "Update Failed", "Failed to update category limit. Please try again.");
-          }
-        }
-      });
-    });
-  }
   
   // API functions for updating settings
   async function updateDailyCeiling(amount) {
@@ -587,24 +620,6 @@ document.addEventListener("DOMContentLoaded", function() {
     return await response.json();
   }
   
-  async function updateCategoryLimit(categoryId, limit) {
-    const response = await fetch("../api/assistance_api.php?action=update_category_limit", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({ 
-        category_id: categoryId, 
-        max_amount: limit 
-      })
-    });
-    
-    if (!response.ok) {
-      throw new Error("Failed to update category limit");
-    }
-    
-    return await response.json();
-  }
   
   // Update connection display
   function updateConnectionDisplay(data) {
@@ -666,6 +681,66 @@ document.addEventListener("DOMContentLoaded", function() {
   
   // Start real-time updates when page loads
   startRealTimeUpdates();
+  
+  // Missing functions for daily ceiling functionality
+  async function updateDailyCeiling(newCeiling) {
+    const response = await fetch("../api/assistance_api.php?action=update_ceiling", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ 
+        ceiling_amount: newCeiling
+      })
+    });
+    
+    if (!response.ok) {
+      throw new Error("Failed to update daily ceiling");
+    }
+    
+    return await response.json();
+  }
+  
+  async function updateCeilingResetFrequency(frequency) {
+    const response = await fetch("../api/assistance_api.php?action=update_ceiling_reset", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ 
+        reset_frequency: frequency
+      })
+    });
+    
+    if (!response.ok) {
+      throw new Error("Failed to update reset frequency");
+    }
+    
+    return await response.json();
+  }
+  
+  function updateConnectionStatus() {
+    // Update the connection status indicator
+    const statusElement = document.getElementById("ceiling-status");
+    if (statusElement) {
+      statusElement.textContent = "✅ Connected";
+      statusElement.className = "text-xs font-medium text-green-600";
+    }
+  }
+  
+  function updateDailyCeilingDisplay() {
+    // Update the last updated timestamp
+    const lastUpdatedElement = document.getElementById("ceiling-last-updated");
+    if (lastUpdatedElement) {
+      const now = new Date();
+      lastUpdatedElement.textContent = now.toLocaleTimeString('en-US', { 
+        hour: 'numeric', 
+        minute: '2-digit', 
+        second: '2-digit',
+        hour12: true 
+      });
+    }
+  }
 });
 </script>
 

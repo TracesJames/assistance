@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Financial Assistance Disbursement Report</title>
+    <style>
+        @page {
+            margin: 0.5in;
+            size: A4;
+        }
+        
+        body { 
+            font-family: "Arial", sans-serif; 
+            margin: 0; 
+            padding: 0;
+            line-height: 1.4;
+            color: #333;
+            background: white;
+            font-size: 12px;
+        }
+        
+        .container {
+            background: white;
+            min-height: 100vh;
+            padding: 0;
+        }
+        
+        /* Header Styles */
+        .header { 
+            text-align: center;
+            margin-bottom: 30px;
+            padding: 20px 0;
+            border-bottom: 2px solid #1e40af;
+        }
+        
+        .header .lgu {
+            font-size: 14px;
+            color: #666;
+            margin: 0 0 10px 0;
+        }
+        
+        .header .title {
+            font-size: 24px;
+            font-weight: bold;
+            color: #1e40af;
+            margin: 0 0 15px 0;
+        }
+        
+        .header .period {
+            font-size: 16px;
+            color: #333;
+            margin: 0;
+        }
+        
+        /* Summary Cards */
+        .summary-cards {
+            display: grid;
+            grid-template-columns: repeat(6, 1fr);
+            gap: 15px;
+            margin-bottom: 30px;
+        }
+        
+        .summary-card {
+            padding: 15px;
+            border-radius: 8px;
+            text-align: center;
+            color: white;
+            font-weight: bold;
+        }
+        
+        .card-medicine { background: #22c55e; }
+        .card-hospitalization { background: #ef4444; }
+        .card-educational { background: #3b82f6; }
+        .card-burial { background: #6b7280; }
+        .card-subsistence { background: #f97316; }
+        .card-total { background: #1e40af; }
+        
+        .summary-card .icon {
+            font-size: 20px;
+            margin-bottom: 5px;
+        }
+        
+        .summary-card .label {
+            font-size: 10px;
+            margin-bottom: 5px;
+        }
+        
+        .summary-card .amount {
+            font-size: 16px;
+            font-weight: bold;
+        }
+        
+        /* Transactions Table */
+        .transactions-section {
+            margin-bottom: 30px;
+        }
+        
+        .section-title {
+            font-size: 18px;
+            font-weight: bold;
+            color: #1e40af;
+            margin: 0 0 15px 0;
+            padding: 10px 0;
+            border-bottom: 2px solid #e5e7eb;
+        }
+        
+        .table-container {
+            background: white;
+            border: 1px solid #d1d5db;
+            border-radius: 8px;
+            overflow: hidden;
+        }
+        
+        table { 
+            width: 100%; 
+            border-collapse: collapse; 
+            font-size: 10px;
+        }
+        
+        th { 
+            background: #1e40af;
+            color: white;
+            padding: 10px 8px; 
+            text-align: left; 
+            font-weight: bold;
+            font-size: 10px;
+        }
+        
+        td { 
+            padding: 8px; 
+            border-bottom: 1px solid #e5e7eb;
+            font-size: 10px;
+        }
+        
+        tr:nth-child(even) {
+            background: #f9fafb;
+        }
+        
+        .amount {
+            text-align: right;
+            font-weight: bold;
+            color: #059669;
+        }
+        
+        .assistance-type {
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-size: 9px;
+            font-weight: bold;
+            color: white;
+        }
+        
+        .type-medicine { background: #22c55e; }
+        .type-hospitalization { background: #ef4444; }
+        .type-educational { background: #3b82f6; }
+        .type-burial { background: #6b7280; }
+        .type-subsistence { background: #f97316; }
+        
+        .status {
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-size: 9px;
+            font-weight: bold;
+        }
+        
+        .status-released {
+            background: #dcfce7;
+            color: #166534;
+        }
+        
+        .status-pending {
+            background: #fef3c7;
+            color: #92400e;
+        }
+        
+        /* Analytics Section */
+        .analytics-section {
+            margin-bottom: 30px;
+        }
+        
+        .analytics-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+        }
+        
+        .chart-container {
+            background: #f9fafb;
+            padding: 15px;
+            border-radius: 8px;
+            border: 1px solid #e5e7eb;
+        }
+        
+        .chart-title {
+            font-size: 14px;
+            font-weight: bold;
+            color: #1e40af;
+            margin: 0 0 10px 0;
+            text-align: center;
+        }
+        
+        .progress-bar {
+            background: #e5e7eb;
+            height: 20px;
+            border-radius: 10px;
+            overflow: hidden;
+            margin: 10px 0;
+        }
+        
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #22c55e, #3b82f6);
+            border-radius: 10px;
+        }
+        
+        .progress-text {
+            text-align: center;
+            font-size: 11px;
+            font-weight: bold;
+            color: #333;
+        }
+        
+        /* Footer */
+        .footer {
+            margin-top: 40px;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 30px;
+        }
+        
+        .signature-box {
+            text-align: center;
+        }
+        
+        .signature-line {
+            border-bottom: 1px solid #333;
+            height: 30px;
+            margin-bottom: 5px;
+        }
+        
+        .signature-label {
+            font-size: 11px;
+            color: #666;
+            margin-bottom: 5px;
+        }
+        
+        .signature-title {
+            font-size: 10px;
+            color: #999;
+        }
+        
+        .report-info {
+            text-align: center;
+            font-size: 10px;
+            color: #666;
+            margin-top: 20px;
+            padding-top: 15px;
+            border-top: 1px solid #e5e7eb;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- Header -->
+        <div class="header">
+            <div class="lgu">LGU Valencia, Bukidnon</div>
+            <div class="title">Financial Assistance Disbursement Report</div>
+            <div class="period">September 2025</div>
+        </div>
+        
+        <!-- Summary Cards -->
+        <div class="summary-cards">
+            <div class="summary-card card-medicine">
+                <div class="icon">💊</div>
+                <div class="label">Medicine</div>
+                <div class="amount">₱18,000</div>
+            </div>
+            <div class="summary-card card-hospitalization">
+                <div class="icon">🏥</div>
+                <div class="label">Hospitalization</div>
+                <div class="amount">₱22,000</div>
+            </div>
+            <div class="summary-card card-educational">
+                <div class="icon">🎓</div>
+                <div class="label">Educational</div>
+                <div class="amount">₱0</div>
+            </div>
+            <div class="summary-card card-burial">
+                <div class="icon">⚰</div>
+                <div class="label">Burial</div>
+                <div class="amount">₱0</div>
+            </div>
+            <div class="summary-card card-subsistence">
+                <div class="icon">🍚</div>
+                <div class="label">Subsistence</div>
+                <div class="amount">₱0</div>
+            </div>
+            <div class="summary-card card-total">
+                <div class="icon">💰</div>
+                <div class="label">Total</div>
+                <div class="amount">₱125,000</div>
+            </div>
+        </div><div class="transactions-section">
+        <div class="section-title">Detailed Transactions</div>
+        <div class="table-container">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Date</th>
+                        <th>Beneficiary</th>
+                        <th>Assistance Type</th>
+                        <th>Description</th>
+                        <th>Amount</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody><tr>
+            <td>2024-09-01</td>
+            <td>Juan Dela Cruz</td>
+            <td><span class="assistance-type type-medicine">Medicine</span></td>
+            <td>Medical assistance for hypertension</td>
+            <td class="amount">₱5,000</td>
+            <td><span class="status status-released">Released</span></td>
+        </tr><tr>
+            <td>2024-09-02</td>
+            <td>Maria Santos</td>
+            <td><span class="assistance-type type-educational">Educational</span></td>
+            <td>School supplies and uniform</td>
+            <td class="amount">₱3,000</td>
+            <td><span class="status status-released">Released</span></td>
+        </tr><tr>
+            <td>2024-09-03</td>
+            <td>Pedro Garcia</td>
+            <td><span class="assistance-type type-hospitalization">Hospitalization</span></td>
+            <td>Emergency room expenses</td>
+            <td class="amount">₱15,000</td>
+            <td><span class="status status-pending">Pending</span></td>
+        </tr><tr>
+            <td>2024-09-04</td>
+            <td>Ana Rodriguez</td>
+            <td><span class="assistance-type type-burial">Burial</span></td>
+            <td>Funeral expenses for deceased family member</td>
+            <td class="amount">₱20,000</td>
+            <td><span class="status status-released">Released</span></td>
+        </tr><tr>
+            <td>2024-09-05</td>
+            <td>Carlos Lopez</td>
+            <td><span class="assistance-type type-subsistence">Subsistence</span></td>
+            <td>Food assistance for family</td>
+            <td class="amount">₱2,000</td>
+            <td><span class="status status-released">Released</span></td>
+        </tr></tbody>
+            </table>
+        </div>
+    </div><div class="analytics-section">
+        <div class="section-title">Analytics & Visualization</div>
+        <div class="analytics-grid">
+            <div class="chart-container">
+                <div class="chart-title">Distribution by Type</div>
+                <div style="text-align: center; padding: 20px;">
+                    <div style="font-size: 24px; margin-bottom: 10px;">📊</div>
+                    <div style="font-size: 12px; color: #666;">Pie Chart: Assistance Type Distribution</div>
+                    <div style="margin-top: 15px; font-size: 11px;">
+                        <div style="display: flex; justify-content: space-between; margin: 5px 0;">
+                            <span>💊 Medicine: 25%</span>
+                            <span>₱31,250</span>
+                        </div>
+                        <div style="display: flex; justify-content: space-between; margin: 5px 0;">
+                            <span>🎓 Educational: 20%</span>
+                            <span>₱25,000</span>
+                        </div>
+                        <div style="display: flex; justify-content: space-between; margin: 5px 0;">
+                            <span>🏥 Hospitalization: 30%</span>
+                            <span>₱37,500</span>
+                        </div>
+                        <div style="display: flex; justify-content: space-between; margin: 5px 0;">
+                            <span>⚰ Burial: 15%</span>
+                            <span>₱18,750</span>
+                        </div>
+                        <div style="display: flex; justify-content: space-between; margin: 5px 0;">
+                            <span>🍚 Subsistence: 10%</span>
+                            <span>₱12,500</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="chart-container">
+                <div class="chart-title">Daily Ceiling Progress</div>
+                <div style="padding: 15px;">
+                    <div style="margin-bottom: 10px;">
+                        <div style="display: flex; justify-content: space-between; font-size: 11px; margin-bottom: 5px;">
+                            <span>Daily Ceiling: ₱50,000</span>
+                            <span>Used: ₱0</span>
+                        </div>
+                        <div class="progress-bar">
+                            <div class="progress-fill" style="width: 0%"></div>
+                        </div>
+                        <div class="progress-text">0.0% of Daily Ceiling</div>
+                    </div>
+                    <div style="margin-top: 15px; font-size: 11px; color: #666;">
+                        <div>Remaining: ₱50,000</div>
+                        <div>Status: Within Limit</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div><div class="footer">
+        <div class="signature-box">
+            <div class="signature-label">Prepared by:</div>
+            <div class="signature-line"></div>
+            <div class="signature-title">(placeholder)</div>
+        </div>
+        <div class="signature-box">
+            <div class="signature-label">Approved by:</div>
+            <div class="signature-line"></div>
+            <div class="signature-title">Hon. Amie G. Galario – City Mayor</div>
+        </div>
+    </div>
+    
+    <div class="report-info">
+        <p><strong>LGU Valencia, Bukidnon</strong></p>
+        <p>Report generated on: Sep 11, 2025 at 10:14 AM</p>
+        <p>Financial Assistance Disbursement Tracker</p>
+    </div>
+    
+    </div>
+    </body>
+</html>

@@ -1,196 +1,366 @@
 <?php
-// Display success/error messages
-if (isset($_SESSION['success_message'])) {
-    echo '<div class="bg-green-100 border border-green-400 text-green-700 px-4 py-3 rounded mb-4">' . $_SESSION['success_message'] . '</div>';
-    unset($_SESSION['success_message']);
-}
-
-if (isset($_SESSION['error_message'])) {
-    echo '<div class="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded mb-4">' . $_SESSION['error_message'] . '</div>';
-    unset($_SESSION['error_message']);
-}
+// Funding Sources Management View
+$pageTitle = 'Funding Sources';
+$currentPage = 'budget';
 ?>
 
-<div class="space-y-6">
-    <!-- Header with Add Button -->
-    <div class="flex justify-between items-center">
-        <div>
-            <h1 class="text-2xl font-bold text-gray-800">Funding Sources</h1>
-            <p class="text-gray-600">Manage funding sources and their allocations</p>
-        </div>
-        <button onclick="openAddModal()" class="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors">
-            <i class="fas fa-plus mr-2"></i>
-            Add Funding Source
+<div class="max-w-7xl mx-auto">
+    <div class="mb-6">
+        <h1 class="text-2xl font-bold text-slate-800">Funding Sources</h1>
+        <p class="text-slate-600">Manage funding sources and their allocations</p>
+    </div>
+
+    <!-- Add New Funding Source Button -->
+    <div class="mb-6">
+        <button id="add-funding-source" class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors">
+            <i class="fas fa-plus mr-2"></i>Add New Funding Source
         </button>
     </div>
 
     <!-- Funding Sources Table -->
-    <div class="bg-white rounded-lg shadow-md overflow-hidden">
-        <div class="overflow-x-auto">
-            <table class="min-w-full divide-y divide-gray-200">
-                <thead class="bg-gray-50">
-                    <tr>
-                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Name</th>
-                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Budget</th>
-                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Allocated</th>
-                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Remaining</th>
-                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Utilization</th>
-                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
-                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
-                    </tr>
-                </thead>
-                <tbody class="bg-white divide-y divide-gray-200">
-                    <?php if (empty($fundingSources)): ?>
-                    <tr>
-                        <td colspan="7" class="px-6 py-4 text-center text-gray-500">No funding sources found</td>
-                    </tr>
-                    <?php else: ?>
-                        <?php foreach ($fundingSources as $source): ?>
-                        <tr class="hover:bg-gray-50">
-                            <td class="px-6 py-4 whitespace-nowrap">
-                                <div>
-                                    <div class="text-sm font-medium text-gray-900"><?php echo htmlspecialchars($source['name']); ?></div>
-                                    <?php if (!empty($source['description'])): ?>
-                                    <div class="text-sm text-gray-500"><?php echo htmlspecialchars($source['description']); ?></div>
-                                    <?php endif; ?>
-                                </div>
-                            </td>
-
-                            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                                ₱<?php echo number_format($source['budget'], 2); ?>
-                            </td>
-                            <td class="px-6 py-4 whitespace-nowrap text-sm text-blue-600">
-                                ₱<?php echo number_format($source['allocated'], 2); ?>
-                            </td>
-                            <td class="px-6 py-4 whitespace-nowrap text-sm text-green-600">
-                                ₱<?php echo number_format($source['remaining'], 2); ?>
-                            </td>
-                            <td class="px-6 py-4 whitespace-nowrap">
-                                <div class="flex items-center">
-                                    <div class="w-16 text-sm text-gray-900"><?php echo number_format($source['utilization'], 1); ?>%</div>
-                                    <div class="w-20 bg-gray-200 rounded-full h-2 ml-2">
-                                        <div class="bg-blue-600 h-2 rounded-full" style="width: <?php echo min($source['utilization'], 100); ?>%"></div>
-                                    </div>
-                                </div>
-                            </td>
-                            <td class="px-6 py-4 whitespace-nowrap">
-                                <?php
-                                $statusClass = '';
-                                switch ($source['status']) {
-                                    case 'Active':
-                                        $statusClass = 'bg-green-100 text-green-800';
-                                        break;
-                                    case 'Inactive':
-                                        $statusClass = 'bg-gray-100 text-gray-800';
-                                        break;
-                                    case 'Suspended':
-                                        $statusClass = 'bg-red-100 text-red-800';
-                                        break;
-                                }
-                                ?>
-                                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium <?php echo $statusClass; ?>">
-                                    <?php echo $source['status']; ?>
-                                </span>
-                            </td>
-                            <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">
-                                <div class="flex space-x-2">
-                                    <a href="index.php?page=edit-funding-source&id=<?php echo $source['id']; ?>" 
-                                       class="text-blue-600 hover:text-blue-900">
-                                        <i class="fas fa-edit"></i>
-                                    </a>
-                                    <button onclick="deleteFundingSource(<?php echo $source['id']; ?>, '<?php echo htmlspecialchars($source['name']); ?>')" 
-                                            class="text-red-600 hover:text-red-900">
-                                        <i class="fas fa-trash"></i>
-                                    </button>
-                                </div>
-                            </td>
+    <div class="card">
+        <div class="p-6">
+            <div class="overflow-x-auto">
+                <table class="w-full">
+                    <thead>
+                        <tr class="border-b border-slate-200">
+                            <th class="text-left py-3 px-4 font-semibold text-slate-700">Name</th>
+                            <th class="text-left py-3 px-4 font-semibold text-slate-700">Budget</th>
+                            <th class="text-left py-3 px-4 font-semibold text-slate-700">Allocated</th>
+                            <th class="text-left py-3 px-4 font-semibold text-slate-700">Remaining</th>
+                            <th class="text-left py-3 px-4 font-semibold text-slate-700">Utilization</th>
+                            <th class="text-left py-3 px-4 font-semibold text-slate-700">Status</th>
+                            <th class="text-left py-3 px-4 font-semibold text-slate-700">Actions</th>
                         </tr>
-                        <?php endforeach; ?>
-                    <?php endif; ?>
-                </tbody>
-            </table>
+                    </thead>
+                    <tbody id="funding-sources-table">
+                        <!-- Data will be loaded via JavaScript -->
+                    </tbody>
+                </table>
+            </div>
         </div>
     </div>
 </div>
 
-<!-- Add Funding Source Modal -->
-<div id="addModal" class="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full hidden">
-    <div class="relative top-20 mx-auto p-5 border w-96 shadow-lg rounded-md bg-white">
-        <div class="mt-3">
-            <div class="flex items-center justify-between mb-4">
-                <h3 class="text-lg font-medium text-gray-900">Add Funding Source</h3>
-                <button onclick="closeAddModal()" class="text-gray-400 hover:text-gray-600">
-                    <i class="fas fa-times"></i>
-                </button>
-            </div>
-            
-            <form action="views/budget.php?page=add-funding-source" method="POST">
-                <div class="space-y-4">
-                    <div>
-                        <label class="block text-sm font-medium text-gray-700">Name</label>
-                        <input type="text" name="name" required 
-                               class="mt-1 block w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-blue-500 focus:border-blue-500">
-                    </div>
-                    
-
-                    
-                    <div>
-                        <label class="block text-sm font-medium text-gray-700">Budget Amount</label>
-                        <input type="number" name="budget" step="0.01" min="0" required 
-                               class="mt-1 block w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-blue-500 focus:border-blue-500">
-                    </div>
-                    
-                    <div>
-                        <label class="block text-sm font-medium text-gray-700">Description</label>
-                        <textarea name="description" rows="3" 
-                                  class="mt-1 block w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-blue-500 focus:border-blue-500"></textarea>
-                    </div>
-                    
-                    <div>
-                        <label class="block text-sm font-medium text-gray-700">Status</label>
-                        <select name="status" 
-                                class="mt-1 block w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-blue-500 focus:border-blue-500">
-                            <option value="Active">Active</option>
-                            <option value="Inactive">Inactive</option>
-                            <option value="Suspended">Suspended</option>
-                        </select>
-                    </div>
+<!-- Add/Edit Funding Source Modal -->
+<div id="funding-source-modal" class="modal">
+    <div class="modal-content max-w-md">
+        <div class="modal-header">
+            <h3 id="modal-title" class="text-lg font-semibold text-slate-800">Add Funding Source</h3>
+            <button id="close-modal" class="text-slate-400 hover:text-slate-600">
+                <i class="fas fa-times"></i>
+            </button>
+        </div>
+        <div class="modal-body">
+            <form id="funding-source-form">
+                <input type="hidden" id="funding-source-id" name="id">
+                
+                <div class="mb-4">
+                    <label for="funding-source-name" class="block text-sm font-medium text-slate-700 mb-2">Name</label>
+                    <input type="text" id="funding-source-name" name="name" required
+                           class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
                 </div>
                 
-                <div class="flex justify-end space-x-3 mt-6">
-                    <button type="button" onclick="closeAddModal()" 
-                            class="px-4 py-2 border border-gray-300 rounded-md text-sm font-medium text-gray-700 hover:bg-gray-50">
-                        Cancel
-                    </button>
-                    <button type="submit" 
-                            class="px-4 py-2 bg-blue-600 text-white rounded-md text-sm font-medium hover:bg-blue-700">
-                        Add Funding Source
-                    </button>
+                <div class="mb-4">
+                    <label for="funding-source-budget" class="block text-sm font-medium text-slate-700 mb-2">Budget</label>
+                    <input type="number" id="funding-source-budget" name="budget" step="0.01" required
+                           class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+                
+                <div class="mb-4">
+                    <label for="funding-source-description" class="block text-sm font-medium text-slate-700 mb-2">Description</label>
+                    <textarea id="funding-source-description" name="description" rows="3"
+                              class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"></textarea>
+                </div>
+                
+                <div class="mb-4">
+                    <label for="funding-source-status" class="block text-sm font-medium text-slate-700 mb-2">Status</label>
+                    <select id="funding-source-status" name="status"
+                            class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        <option value="Active">Active</option>
+                        <option value="Inactive">Inactive</option>
+                        <option value="Suspended">Suspended</option>
+                    </select>
                 </div>
             </form>
+        </div>
+        <div class="modal-footer">
+            <button type="button" id="cancel-modal" class="px-4 py-2 text-slate-600 hover:text-slate-800">Cancel</button>
+            <button type="submit" form="funding-source-form" class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700">Save</button>
         </div>
     </div>
 </div>
 
 <script>
-function openAddModal() {
-    document.getElementById('addModal').classList.remove('hidden');
-}
-
-function closeAddModal() {
-    document.getElementById('addModal').classList.add('hidden');
-}
-
-function deleteFundingSource(id, name) {
-    if (confirm(`Are you sure you want to delete the funding source "${name}"?`)) {
-        window.location.href = `index.php?page=delete-funding-source&id=${id}`;
+document.addEventListener('DOMContentLoaded', function() {
+    loadFundingSources();
+    
+    // Modal controls
+    const modal = document.getElementById('funding-source-modal');
+    const addBtn = document.getElementById('add-funding-source');
+    const closeBtn = document.getElementById('close-modal');
+    const cancelBtn = document.getElementById('cancel-modal');
+    const form = document.getElementById('funding-source-form');
+    
+    addBtn.addEventListener('click', () => openModal());
+    closeBtn.addEventListener('click', () => closeModal());
+    cancelBtn.addEventListener('click', () => closeModal());
+    
+    form.addEventListener('submit', handleFormSubmit);
+    
+    function openModal(id = null) {
+        if (id) {
+            // Edit mode
+            document.getElementById('modal-title').textContent = 'Edit Funding Source';
+            // Load existing data
+        } else {
+            // Add mode
+            document.getElementById('modal-title').textContent = 'Add Funding Source';
+            form.reset();
+            document.getElementById('funding-source-id').value = '';
+        }
+        modal.classList.add('show');
     }
-}
-
-// Close modal when clicking outside
-document.getElementById('addModal').addEventListener('click', function(e) {
-    if (e.target === this) {
-        closeAddModal();
+    
+    function closeModal() {
+        modal.classList.remove('show');
+    }
+    
+    function handleFormSubmit(e) {
+        e.preventDefault();
+        
+        const formData = new FormData(form);
+        const data = Object.fromEntries(formData);
+        
+        if (data.id) {
+            updateFundingSource(data);
+        } else {
+            createFundingSource(data);
+        }
+    }
+    
+    function loadFundingSources() {
+        fetch('api/assistance_api.php?action=funding_sources')
+            .then(response => response.json())
+            .then(result => {
+                if (result.status === 200) {
+                    displayFundingSources(result.data);
+                } else {
+                    console.error('Error loading funding sources:', result.message);
+                }
+            })
+            .catch(error => {
+                console.error('Error:', error);
+            });
+    }
+    
+    function displayFundingSources(sources) {
+        const tbody = document.getElementById('funding-sources-table');
+        tbody.innerHTML = '';
+        
+        sources.forEach(source => {
+            const row = document.createElement('tr');
+            row.className = 'border-b border-slate-100 hover:bg-slate-50';
+            
+            const utilization = source.budget > 0 ? ((source.allocated / source.budget) * 100).toFixed(1) : 0;
+            const remaining = source.budget - source.allocated;
+            
+            row.innerHTML = `
+                <td class="py-3 px-4">${source.name}</td>
+                <td class="py-3 px-4">₱${parseFloat(source.budget).toLocaleString()}</td>
+                <td class="py-3 px-4">₱${parseFloat(source.allocated).toLocaleString()}</td>
+                <td class="py-3 px-4">₱${parseFloat(remaining).toLocaleString()}</td>
+                <td class="py-3 px-4">${utilization}%</td>
+                <td class="py-3 px-4">
+                    <span class="px-2 py-1 rounded-full text-xs font-medium ${source.status === 'Active' ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}">
+                        ${source.status}
+                    </span>
+                </td>
+                <td class="py-3 px-4">
+                    <button onclick="editFundingSource(${source.id})" class="text-blue-600 hover:text-blue-800 mr-2">
+                        <i class="fas fa-edit"></i>
+                    </button>
+                    <button onclick="deleteFundingSource(${source.id})" class="text-red-600 hover:text-red-800">
+                        <i class="fas fa-trash"></i>
+                    </button>
+                </td>
+            `;
+            
+            tbody.appendChild(row);
+        });
+    }
+    
+    function createFundingSource(data) {
+        fetch('api/assistance_api.php?action=create_funding_source', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify(data)
+        })
+        .then(response => response.json())
+        .then(result => {
+            if (result.status === 201) {
+                closeModal();
+                loadFundingSources();
+                showNotification('Funding source created successfully', 'success');
+            } else {
+                showNotification(result.message, 'error');
+            }
+        })
+        .catch(error => {
+            console.error('Error:', error);
+            showNotification('Error creating funding source', 'error');
+        });
+    }
+    
+    function updateFundingSource(data) {
+        fetch('api/assistance_api.php?action=update_funding_source', {
+            method: 'PUT',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify(data)
+        })
+        .then(response => response.json())
+        .then(result => {
+            if (result.status === 200) {
+                closeModal();
+                loadFundingSources();
+                showNotification('Funding source updated successfully', 'success');
+            } else {
+                showNotification(result.message, 'error');
+            }
+        })
+        .catch(error => {
+            console.error('Error:', error);
+            showNotification('Error updating funding source', 'error');
+        });
+    }
+    
+    function editFundingSource(id) {
+        // Load funding source data and open modal
+        fetch(`api/assistance_api.php?action=funding_sources`)
+            .then(response => response.json())
+            .then(result => {
+                if (result.status === 200) {
+                    const source = result.data.find(s => s.id == id);
+                    if (source) {
+                        document.getElementById('funding-source-id').value = source.id;
+                        document.getElementById('funding-source-name').value = source.name;
+                        document.getElementById('funding-source-budget').value = source.budget;
+                        document.getElementById('funding-source-description').value = source.description || '';
+                        document.getElementById('funding-source-status').value = source.status;
+                        openModal(id);
+                    }
+                }
+            });
+    }
+    
+    function deleteFundingSource(id) {
+        if (confirm('Are you sure you want to delete this funding source?')) {
+            fetch(`api/budget_api.php?action=delete_funding_source`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({id: id})
+            })
+            .then(response => response.json())
+            .then(result => {
+                if (result.success) {
+                    loadFundingSources();
+                    showNotification(result.message, 'success');
+                } else {
+                    // Check if it's a dependency error
+                    if (result.has_dependencies) {
+                        showDependencyError(result, id);
+                    } else {
+                        showNotification(result.message, 'error');
+                    }
+                }
+            })
+            .catch(error => {
+                console.error('Error:', error);
+                showNotification('Error deleting funding source', 'error');
+            });
+        }
+    }
+    
+    function showDependencyError(result, id) {
+        // Create a more detailed error dialog
+        const message = result.message + '\n\nWould you like to:\n1. Reassign the related requests to another funding source?\n2. Cancel the deletion?';
+        
+        if (confirm(message)) {
+            showReassignmentDialog(id, result.dependency_count);
+        }
+    }
+    
+    function showReassignmentDialog(id, dependencyCount) {
+        // Get available funding sources for reassignment
+        fetch('api/budget_api.php?action=funding_sources')
+            .then(response => response.json())
+            .then(result => {
+                if (result.success) {
+                    const availableSources = result.data.filter(source => source.id != id);
+                    
+                    if (availableSources.length === 0) {
+                        showNotification('No other funding sources available for reassignment', 'error');
+                        return;
+                    }
+                    
+                    // Create reassignment options
+                    let options = 'Select a funding source to reassign the ' + dependencyCount + ' request(s) to:\n\n';
+                    availableSources.forEach((source, index) => {
+                        options += `${index + 1}. ${source.name}\n`;
+                    });
+                    
+                    const choice = prompt(options + '\nEnter the number of your choice:');
+                    const choiceIndex = parseInt(choice) - 1;
+                    
+                    if (choiceIndex >= 0 && choiceIndex < availableSources.length) {
+                        const targetSource = availableSources[choiceIndex];
+                        deleteWithReassignment(id, targetSource.id);
+                    }
+                } else {
+                    showNotification('Error loading funding sources for reassignment', 'error');
+                }
+            })
+            .catch(error => {
+                console.error('Error:', error);
+                showNotification('Error loading funding sources', 'error');
+            });
+    }
+    
+    function deleteWithReassignment(id, reassignToId) {
+        fetch('api/budget_api.php?action=delete_funding_source_with_cascade', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+                id: id,
+                reassign_to: reassignToId
+            })
+        })
+        .then(response => response.json())
+        .then(result => {
+            if (result.success) {
+                loadFundingSources();
+                showNotification(result.message, 'success');
+            } else {
+                showNotification(result.message, 'error');
+            }
+        })
+        .catch(error => {
+            console.error('Error:', error);
+            showNotification('Error deleting funding source with reassignment', 'error');
+        });
+    }
+    
+    function showNotification(message, type) {
+        // Simple notification - you can enhance this
+        alert(message);
     }
 });
 </script>

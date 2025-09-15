@@ -1,50 +1,102 @@
 <?php
-require_once '../config/database.php';
+// Clean, efficient API with proper error handling
+error_reporting(0);
+ini_set('display_errors', 0);
 
-header('Content-Type: application/json');
+// Start output buffering to prevent header issues
+ob_start();
 
-$action = $_GET['action'] ?? '';
+// Set JSON headers first before any output
+header('Content-Type: application/json; charset=utf-8');
+header('Access-Control-Allow-Origin: *');
+header('Access-Control-Allow-Methods: GET, POST, PUT, DELETE');
+header('Access-Control-Allow-Headers: Content-Type');
+
+// Load database configuration
+require_once __DIR__ . '/../config/database.php';
+
+// Simple response function
+function jsonResponse($data, $httpCode = 200) {
+    http_response_code($httpCode);
+    echo json_encode($data, JSON_UNESCAPED_UNICODE);
+    exit;
+}
 
 try {
+    $action = $_GET['action'] ?? '';
+    
+    // Test database connection
+    $pdo = getDB();
+    if (!$pdo) {
+        jsonResponse([
+            'success' => false,
+            'message' => 'Database connection failed. Please start MySQL service.',
+            'error_type' => 'database_error'
+        ], 503);
+    }
+    
     switch ($action) {
         case 'get_budget_data':
             $view = $_GET['view'] ?? 'yearly';
             $period = $_GET['period'] ?? date('Y');
-            
             $data = getBudgetData($view, $period);
-            echo json_encode(['success' => true, 'data' => $data]);
+            jsonResponse(['success' => true, 'data' => $data]);
             break;
             
         case 'add_funding_source':
             $input = json_decode(file_get_contents('php://input'), true);
+            if (json_last_error() !== JSON_ERROR_NONE) {
+                jsonResponse(['success' => false, 'message' => 'Invalid JSON input'], 400);
+            }
             $result = addFundingSource($input);
-            echo json_encode($result);
+            jsonResponse($result);
             break;
             
         case 'update_funding_source':
             $input = json_decode(file_get_contents('php://input'), true);
+            if (json_last_error() !== JSON_ERROR_NONE) {
+                jsonResponse(['success' => false, 'message' => 'Invalid JSON input'], 400);
+            }
             $result = updateFundingSource($input);
-            echo json_encode($result);
+            jsonResponse($result);
             break;
             
         case 'delete_funding_source':
             $input = json_decode(file_get_contents('php://input'), true);
+            if (json_last_error() !== JSON_ERROR_NONE) {
+                jsonResponse(['success' => false, 'message' => 'Invalid JSON input'], 400);
+            }
             $result = deleteFundingSource($input['id']);
-            echo json_encode($result);
+            jsonResponse($result);
             break;
             
         case 'mark_funding_source_inactive':
             $input = json_decode(file_get_contents('php://input'), true);
+            if (json_last_error() !== JSON_ERROR_NONE) {
+                jsonResponse(['success' => false, 'message' => 'Invalid JSON input'], 400);
+            }
             $result = markFundingSourceInactive($input['id']);
-            echo json_encode($result);
+            jsonResponse($result);
+            break;
+            
+        case 'delete_funding_source_with_cascade':
+            $input = json_decode(file_get_contents('php://input'), true);
+            if (json_last_error() !== JSON_ERROR_NONE) {
+                jsonResponse(['success' => false, 'message' => 'Invalid JSON input'], 400);
+            }
+            $result = deleteFundingSourceWithCascade($input['id'], $input['reassign_to'] ?? null);
+            jsonResponse($result);
             break;
             
         default:
-            echo json_encode(['success' => false, 'message' => 'Invalid action']);
-            break;
+            jsonResponse(['success' => false, 'message' => 'Invalid action'], 400);
     }
 } catch (Exception $e) {
-    echo json_encode(['success' => false, 'message' => $e->getMessage()]);
+    jsonResponse([
+        'success' => false, 
+        'message' => 'Error: ' . $e->getMessage(),
+        'error_type' => 'api_error'
+    ], 500);
 }
 
 function getBudgetData($view, $period) {
@@ -76,11 +128,11 @@ function getYearlyData($pdo, $year) {
     // Get quarterly breakdown
     $quarterlyQuery = "
         SELECT 
-            QUARTER(ar.created_at) as quarter,
-            SUM(ar.approved_amount) as used_amount
+            QUARTER(ar.date_requested) as quarter,
+            SUM(ar.amount) as used_amount
         FROM assistance_requests ar
-        WHERE YEAR(ar.created_at) = ? AND ar.status = 'approved'
-        GROUP BY QUARTER(ar.created_at)
+        WHERE YEAR(ar.date_requested) = ? AND ar.status = 'Approved'
+        GROUP BY QUARTER(ar.date_requested)
         ORDER BY quarter
     ";
     $quarterlyStmt = $pdo->prepare($quarterlyQuery);
@@ -135,13 +187,13 @@ function getQuarterlyData($pdo, $quarter) {
     // Get monthly breakdown for quarter
     $monthlyQuery = "
         SELECT 
-            MONTH(ar.created_at) as month,
-            SUM(ar.approved_amount) as used_amount
+            MONTH(ar.date_requested) as month,
+            SUM(ar.amount) as used_amount
         FROM assistance_requests ar
-        WHERE YEAR(ar.created_at) = ? 
-        AND MONTH(ar.created_at) BETWEEN ? AND ?
-        AND ar.status = 'approved'
-        GROUP BY MONTH(ar.created_at)
+        WHERE YEAR(ar.date_requested) = ? 
+        AND MONTH(ar.date_requested) BETWEEN ? AND ?
+        AND ar.status = 'Approved'
+        GROUP BY MONTH(ar.date_requested)
         ORDER BY month
     ";
     $monthlyStmt = $pdo->prepare($monthlyQuery);
@@ -195,13 +247,13 @@ function getMonthlyData($pdo, $month) {
     // Get weekly breakdown for month
     $weeklyQuery = "
         SELECT 
-            WEEK(ar.created_at) as week,
-            SUM(ar.approved_amount) as used_amount
+            WEEK(ar.date_requested) as week,
+            SUM(ar.amount) as used_amount
         FROM assistance_requests ar
-        WHERE YEAR(ar.created_at) = ? 
-        AND MONTH(ar.created_at) = ?
-        AND ar.status = 'approved'
-        GROUP BY WEEK(ar.created_at)
+        WHERE YEAR(ar.date_requested) = ? 
+        AND MONTH(ar.date_requested) = ?
+        AND ar.status = 'Approved'
+        GROUP BY WEEK(ar.date_requested)
         ORDER BY week
     ";
     $weeklyStmt = $pdo->prepare($weeklyQuery);
@@ -253,13 +305,13 @@ function getWeeklyData($pdo, $week) {
     // Get daily breakdown for week
     $dailyQuery = "
         SELECT 
-            DAYOFWEEK(ar.created_at) as day,
-            SUM(ar.approved_amount) as used_amount
+            DAYOFWEEK(ar.date_requested) as day,
+            SUM(ar.amount) as used_amount
         FROM assistance_requests ar
-        WHERE YEAR(ar.created_at) = ? 
-        AND WEEK(ar.created_at) = ?
-        AND ar.status = 'approved'
-        GROUP BY DAYOFWEEK(ar.created_at)
+        WHERE YEAR(ar.date_requested) = ? 
+        AND WEEK(ar.date_requested) = ?
+        AND ar.status = 'Approved'
+        GROUP BY DAYOFWEEK(ar.date_requested)
         ORDER BY day
     ";
     $dailyStmt = $pdo->prepare($dailyQuery);
@@ -312,12 +364,12 @@ function getDailyData($pdo, $date) {
     // Get hourly breakdown for day
     $hourlyQuery = "
         SELECT 
-            HOUR(ar.created_at) as hour,
-            SUM(ar.approved_amount) as used_amount
+            HOUR(ar.date_requested) as hour,
+            SUM(ar.amount) as used_amount
         FROM assistance_requests ar
-        WHERE DATE(ar.created_at) = ? 
-        AND ar.status = 'approved'
-        GROUP BY HOUR(ar.created_at)
+        WHERE DATE(ar.date_requested) = ? 
+        AND ar.status = 'Approved'
+        GROUP BY HOUR(ar.date_requested)
         ORDER BY hour
     ";
     $hourlyStmt = $pdo->prepare($hourlyQuery);
@@ -369,26 +421,33 @@ function addFundingSource($data) {
             return ['success' => false, 'message' => 'Name and budget are required'];
         }
         
-        // Check if name already exists
-        $checkStmt = $pdo->prepare("SELECT id FROM funding_sources WHERE name = ?");
-        $checkStmt->execute([$data['name']]);
-        if ($checkStmt->fetch()) {
-            return ['success' => false, 'message' => 'A funding source with this name already exists'];
-        }
+        // Allow duplicate names - no need to check for existing names
         
         // Insert new funding source
-        $sql = "INSERT INTO funding_sources (name, budget, description, start_date, end_date, status, created_at) 
-                VALUES (?, ?, ?, ?, ?, 'Active', NOW())";
+        $sql = "INSERT INTO funding_sources (name, budget, description, status, created_at) 
+                VALUES (?, ?, ?, 'Active', NOW())";
         $stmt = $pdo->prepare($sql);
         $stmt->execute([
             $data['name'],
             $data['budget'],
-            $data['description'] ?? '',
-            $data['start_date'] ?? null,
-            $data['end_date'] ?? null
+            $data['description'] ?? ''
         ]);
         
-        return ['success' => true, 'message' => 'Funding source added successfully', 'id' => $pdo->lastInsertId()];
+        $fundingSourceId = $pdo->lastInsertId();
+        
+        // Create corresponding budget record for today
+        $budgetSql = "INSERT INTO budgets (funding_source_id, total_amount, date_set) VALUES (?, ?, ?)";
+        $budgetStmt = $pdo->prepare($budgetSql);
+        $budgetStmt->execute([$fundingSourceId, $data['budget'], date('Y-m-d')]);
+        
+        $budgetId = $pdo->lastInsertId();
+        
+        // Create corresponding daily ceiling record
+        $ceilingSql = "INSERT INTO daily_ceilings (budget_id, amount_limit, date_set) VALUES (?, 50000.00, ?)";
+        $ceilingStmt = $pdo->prepare($ceilingSql);
+        $ceilingStmt->execute([$budgetId, date('Y-m-d')]);
+        
+        return ['success' => true, 'message' => 'Funding source added successfully', 'id' => $fundingSourceId];
         
     } catch (Exception $e) {
         error_log("Error adding funding source: " . $e->getMessage());
@@ -405,26 +464,31 @@ function updateFundingSource($data) {
             return ['success' => false, 'message' => 'ID, name, and budget are required'];
         }
         
-        // Check if name already exists for other sources
-        $checkStmt = $pdo->prepare("SELECT id FROM funding_sources WHERE name = ? AND id != ?");
-        $checkStmt->execute([$data['name'], $data['id']]);
-        if ($checkStmt->fetch()) {
-            return ['success' => false, 'message' => 'A funding source with this name already exists'];
-        }
+        // Allow duplicate names - no need to check for existing names
         
         // Update funding source
         $sql = "UPDATE funding_sources 
-                SET name = ?, budget = ?, description = ?, start_date = ?, end_date = ?, updated_at = NOW() 
+                SET name = ?, budget = ?, description = ?, updated_at = NOW() 
                 WHERE id = ?";
         $stmt = $pdo->prepare($sql);
         $stmt->execute([
             $data['name'],
             $data['budget'],
             $data['description'] ?? '',
-            $data['start_date'] ?? null,
-            $data['end_date'] ?? null,
             $data['id']
         ]);
+        
+        // Update corresponding budget record for today
+        $budgetSql = "UPDATE budgets SET total_amount = ? WHERE funding_source_id = ? AND date_set = ?";
+        $budgetStmt = $pdo->prepare($budgetSql);
+        $budgetStmt->execute([$data['budget'], $data['id'], date('Y-m-d')]);
+        
+        // If no budget record exists for today, create one
+        if ($budgetStmt->rowCount() == 0) {
+            $insertBudgetSql = "INSERT INTO budgets (funding_source_id, total_amount, date_set) VALUES (?, ?, ?)";
+            $insertBudgetStmt = $pdo->prepare($insertBudgetSql);
+            $insertBudgetStmt->execute([$data['id'], $data['budget'], date('Y-m-d')]);
+        }
         
         if ($stmt->rowCount() > 0) {
             return ['success' => true, 'message' => 'Funding source updated successfully'];
@@ -453,39 +517,129 @@ function deleteFundingSource($id) {
         
         $sourceName = $fundingSource['name'];
         
-        // Check if funding source has any associated requests
-        $checkStmt = $pdo->prepare("SELECT COUNT(*) as count FROM assistance_requests WHERE fund_source_id = ?");
-        $checkStmt->execute([$id]);
-        $requestCount = $checkStmt->fetch(PDO::FETCH_ASSOC)['count'];
+        // Check for related assistance requests first (through budgets table)
+        $requestsStmt = $pdo->prepare("
+            SELECT COUNT(*) as count 
+            FROM assistance_requests ar 
+            JOIN budgets b ON ar.budget_id = b.budget_id 
+            WHERE b.funding_source_id = ?
+        ");
+        $requestsStmt->execute([$id]);
+        $requestsCount = $requestsStmt->fetch(PDO::FETCH_ASSOC)['count'];
         
-        if ($requestCount > 0) {
+        if ($requestsCount > 0) {
             return [
                 'success' => false, 
-                'message' => "Cannot delete \"$sourceName\". It has $requestCount associated assistance request(s).",
-                'error_type' => 'has_associated_requests',
-                'request_count' => $requestCount,
-                'source_name' => $sourceName,
-                'suggestions' => [
-                    'Transfer the associated requests to another funding source first',
-                    'Mark the funding source as inactive instead of deleting it',
-                    'Contact the administrator if you need to force delete'
-                ]
+                'message' => "Cannot delete funding source \"$sourceName\". It is currently being used by $requestsCount assistance request(s). Please reassign or delete those requests first.",
+                'has_dependencies' => true,
+                'dependency_count' => $requestsCount
             ];
         }
         
-        // Soft delete by setting status to inactive
-        $sql = "UPDATE funding_sources SET status = 'Inactive', updated_at = NOW() WHERE id = ?";
-        $stmt = $pdo->prepare($sql);
-        $stmt->execute([$id]);
+        // Check for budget allocations (these will be automatically deleted)
+        $allocationsStmt = $pdo->prepare("SELECT COUNT(*) as count FROM budgets WHERE funding_source_id = ?");
+        $allocationsStmt->execute([$id]);
+        $allocationsCount = $allocationsStmt->fetch(PDO::FETCH_ASSOC)['count'];
         
-        if ($stmt->rowCount() > 0) {
-            return ['success' => true, 'message' => "Funding source \"$sourceName\" has been successfully deleted"];
-        } else {
-            return ['success' => false, 'message' => 'Funding source not found or already deleted'];
+        // Note: Budget allocations will be automatically deleted with the funding source
+        // due to the CASCADE constraint in the database
+        
+        // If we reach here, it's safe to delete
+        try {
+            $pdo->beginTransaction();
+            
+            // Delete related fund_daily_totals records (no CASCADE constraint)
+            $deleteTotalsSql = "DELETE FROM fund_daily_totals WHERE fund_source_id = ?";
+            $deleteTotalsStmt = $pdo->prepare($deleteTotalsSql);
+            $deleteTotalsStmt->execute([$id]);
+            
+            // Delete the funding source (this will CASCADE delete budgets and daily_ceilings)
+            $sql = "DELETE FROM funding_sources WHERE id = ?";
+            $stmt = $pdo->prepare($sql);
+            $stmt->execute([$id]);
+            
+            if ($stmt->rowCount() > 0) {
+                $pdo->commit();
+                return ['success' => true, 'message' => "Funding source \"$sourceName\" has been deleted successfully"];
+            } else {
+                $pdo->rollback();
+                return ['success' => false, 'message' => 'Funding source not found or already deleted'];
+            }
+            
+        } catch (Exception $e) {
+            $pdo->rollback();
+            error_log("Error deleting funding source: " . $e->getMessage());
+            return ['success' => false, 'message' => 'Failed to delete funding source: ' . $e->getMessage()];
         }
         
     } catch (Exception $e) {
         error_log("Error deleting funding source: " . $e->getMessage());
+        return ['success' => false, 'message' => 'Failed to delete funding source: ' . $e->getMessage()];
+    }
+}
+
+function deleteFundingSourceWithCascade($id, $reassignToId = null) {
+    try {
+        $pdo = getDB();
+        
+        // First, get the funding source name for better error messages
+        $nameStmt = $pdo->prepare("SELECT name FROM funding_sources WHERE id = ?");
+        $nameStmt->execute([$id]);
+        $fundingSource = $nameStmt->fetch(PDO::FETCH_ASSOC);
+        
+        if (!$fundingSource) {
+            return ['success' => false, 'message' => 'Funding source not found'];
+        }
+        
+        $sourceName = $fundingSource['name'];
+        
+        // If reassign_to is provided, reassign assistance requests
+        if ($reassignToId) {
+            // Verify the target funding source exists
+            $targetStmt = $pdo->prepare("SELECT name FROM funding_sources WHERE id = ?");
+            $targetStmt->execute([$reassignToId]);
+            $targetSource = $targetStmt->fetch(PDO::FETCH_ASSOC);
+            
+            if (!$targetSource) {
+                return ['success' => false, 'message' => 'Target funding source for reassignment not found'];
+            }
+            
+            try {
+                $pdo->beginTransaction();
+                
+                // Reassign assistance requests
+                $reassignStmt = $pdo->prepare("UPDATE assistance_requests SET budget_id = ? WHERE budget_id = ?");
+                $reassignStmt->execute([$reassignToId, $id]);
+                $reassignedCount = $reassignStmt->rowCount();
+                
+                // Delete the funding source
+                $deleteStmt = $pdo->prepare("DELETE FROM funding_sources WHERE id = ?");
+                $deleteStmt->execute([$id]);
+                
+                if ($deleteStmt->rowCount() > 0) {
+                    $pdo->commit();
+                    $message = "Funding source \"$sourceName\" has been deleted successfully";
+                    if ($reassignedCount > 0) {
+                        $message .= ". $reassignedCount assistance request(s) reassigned to \"{$targetSource['name']}\".";
+                    }
+                    return ['success' => true, 'message' => $message];
+                } else {
+                    $pdo->rollback();
+                    return ['success' => false, 'message' => 'Funding source not found or already deleted'];
+                }
+                
+            } catch (Exception $e) {
+                $pdo->rollback();
+                error_log("Error deleting funding source with cascade: " . $e->getMessage());
+                return ['success' => false, 'message' => 'Failed to delete funding source: ' . $e->getMessage()];
+            }
+        } else {
+            // No reassignment - just delete (this will fail if there are dependencies)
+            return deleteFundingSource($id);
+        }
+        
+    } catch (Exception $e) {
+        error_log("Error deleting funding source with cascade: " . $e->getMessage());
         return ['success' => false, 'message' => 'Failed to delete funding source: ' . $e->getMessage()];
     }
 }
